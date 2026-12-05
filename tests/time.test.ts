@@ -6,6 +6,7 @@ import {
   formatInTimezone,
   isValidTimezone,
   nowUtcIso,
+  utcIsoToDatetimeLocalValue,
 } from "@/lib/time";
 
 describe("Waktu — UTC disimpan, Asia/Jakarta dirender (Keputusan #13)", () => {
@@ -48,5 +49,20 @@ describe("Waktu — UTC disimpan, Asia/Jakarta dirender (Keputusan #13)", () => 
     // Di atas 30 hari tampil tanggal saja (bukan "45 hari lalu").
     expect(formatAge("2026-10-01T10:00:00.000Z", now)).toContain("Oktober 2026");
     expect(formatAge("bukan-tanggal", now)).toBe("tanggal tidak valid");
+  });
+});
+
+describe("Batch S-3 - utcIsoToDatetimeLocalValue (S-11)", () => {
+  it("memakai zona workspace, bukan zona browser", () => {
+    expect(utcIsoToDatetimeLocalValue("2026-11-20T02:00:00.000Z", "Asia/Jakarta")).toBe(
+      "2026-11-20T09:00",
+    );
+    expect(utcIsoToDatetimeLocalValue("2026-11-20T02:00:00.000Z", "UTC")).toBe("2026-11-20T02:00");
+    expect(utcIsoToDatetimeLocalValue(null, "Asia/Jakarta")).toBe("");
+    expect(utcIsoToDatetimeLocalValue("bukan-tanggal", "Asia/Jakarta")).toBe("");
+  });
+
+  it("zona tak dikenal tidak melempar, memakai jam lokal browser", () => {
+    expect(utcIsoToDatetimeLocalValue("2026-11-20T02:00:00.000Z", "Zona/Ngawur")).toHaveLength(16);
   });
 });

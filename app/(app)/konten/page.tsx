@@ -100,6 +100,7 @@ async function KontenContent({
       <FilterBar
         action="/konten"
         workspaceId={workspaceId}
+        includeArchived={filters.includeArchived}
         query={filters.q}
         hidden={carrySearchParams(sp, [
           "q",

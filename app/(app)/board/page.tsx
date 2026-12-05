@@ -112,6 +112,7 @@ async function BoardContent({
       <FilterBar
         action="/board"
         workspaceId={workspaceId}
+        includeArchived={filters.includeArchived}
         query={filters.q}
         hidden={carrySearchParams(sp, ["q", "brandId", "ownerId", "priority", "dueDate"])}
         dateFilter={{ name: "dueDate", label: "Tenggat (tanggal)", value: dueDate }}

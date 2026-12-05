@@ -152,6 +152,8 @@ export type ContentStatusEvent = {
   content_item_id: string;
   from_status: string | null;
   to_status: string;
+  kind: "production" | "distribution";
+  placement_id: string | null;
   actor_user_id: string | null;
   reason: string | null;
   occurred_at: string;

@@ -478,21 +478,42 @@ export async function createCampaignAction(
   return ok("Campaign dibuat.");
 }
 
-export async function unlinkCampaignBrandAction(formData: FormData): Promise<void> {
+export async function unlinkCampaignBrandAction(
+  prevOrForm: PlanningActionResult | FormData,
+  maybeFormData?: FormData,
+): Promise<PlanningActionResult> {
+  // Batch S-3 (S-7): dulu Promise<void> -- kegagalan (RLS/validasi) tidak
+  // terlihat pengguna. Kini mengembalikan PlanningActionResult; dipakai
+  // dua cara seperti convertIdeaAction (form action langsung maupun
+  // useActionState).
+  const formData = maybeFormData ?? (prevOrForm as FormData);
   const campaignId = String(formData.get("campaignId") ?? "");
   const brandId = String(formData.get("brandId") ?? "");
   const workspaceId = String(formData.get("workspaceId") ?? "");
-  if (!campaignId || !brandId || !workspaceId) return;
+  if (!campaignId || !brandId || !workspaceId)
+    return fail("Data tidak lengkap: campaign, brand, dan workspace wajib diisi.");
   const { supabase, user } = await requireUser();
-  if (!supabase || !user) return;
+  if (!supabase || !user) return fail("Sesi berakhir. Masuk kembali lalu coba lagi.");
   const role = await requireRole(workspaceId, user.id);
-  if (!role || !can(role, "manage_pillars_campaigns")) return;
-  await supabase
+  if (!role || !can(role, "manage_pillars_campaigns"))
+    return fail("Anda tidak punya akses untuk mengubah campaign di workspace ini.");
+  const { data: campaign } = await supabase
+    .from("campaigns")
+    .select("id, workspace_id")
+    .eq("id", campaignId)
+    .maybeSingle();
+  if (!campaign || campaign.workspace_id !== workspaceId)
+    return fail("Campaign tidak ditemukan di workspace ini.");
+  const { data: deleted, error } = await supabase
     .from("campaign_brands")
     .delete()
     .eq("campaign_id", campaignId)
-    .eq("brand_id", brandId);
+    .eq("brand_id", brandId)
+    .select("campaign_id");
+  if (error) return fail("Brand gagal dilepas: " + error.message);
+  if (!deleted || deleted.length === 0) return fail("Brand tidak tertaut ke campaign ini.");
   revalidatePlanning();
+  return ok("Brand dilepas dari campaign.");
 }
 
 // ============================================================================
@@ -541,29 +562,42 @@ export async function createIdeaAction(
   return ok("Ide ditangkap.");
 }
 
-export async function updateIdeaStatusAction(formData: FormData): Promise<void> {
+export async function updateIdeaStatusAction(
+  prevOrForm: PlanningActionResult | FormData,
+  maybeFormData?: FormData,
+): Promise<PlanningActionResult> {
+  // Batch S-3 (S-7): dulu Promise<void> -- kegagalan update status ide
+  // (misalnya ide sudah dihapus atau RLS) tidak terlihat pengguna.
+  const formData = maybeFormData ?? (prevOrForm as FormData);
   const ideaId = String(formData.get("ideaId") ?? "");
   const workspaceId = String(formData.get("workspaceId") ?? "");
-  const status = String(formData.get("status") ?? "");
-  if (!ideaId || !workspaceId || !["new", "considering", "dropped"].includes(status)) return;
+  const targetStatus = String(formData.get("status") ?? "");
+  if (!ideaId || !workspaceId || !targetStatus)
+    return fail("Data tidak lengkap: ide, workspace, dan status wajib diisi.");
   const { supabase, user } = await requireUser();
-  if (!supabase || !user) return;
+  if (!supabase || !user) return fail("Sesi berakhir. Masuk kembali lalu coba lagi.");
   const role = await requireRole(workspaceId, user.id);
-  if (!role || !can(role, "create_ideas_briefs")) return;
-  // S-2: transisi yang diizinkan; "converted" terminal, "dropped" bisa dipulihkan ke "new".
-  const { data: currentIdea } = await supabase
+  if (!role || !can(role, "create_ideas_briefs"))
+    return fail("Anda tidak punya akses untuk mengubah status ide di workspace ini.");
+  const { data: currentIdea, error: currentError } = await supabase
     .from("ideas")
-    .select("status")
+    .select("id, status")
     .eq("id", ideaId)
     .eq("workspace_id", workspaceId)
-    .maybeSingle();
-  if (!currentIdea || !canTransitionIdeaStatus(currentIdea.status, status)) return;
-  await supabase
+    .single();
+  if (currentError || !currentIdea) return fail("Ide tidak ditemukan di workspace ini.");
+  if (!canTransitionIdeaStatus(currentIdea.status ?? "", targetStatus))
+    return fail("Transisi status ide tidak diizinkan.");
+  const { data: updated, error } = await supabase
     .from("ideas")
-    .update({ status, updated_at: new Date().toISOString() })
+    .update({ status: targetStatus })
     .eq("id", ideaId)
-    .eq("workspace_id", workspaceId);
+    .eq("workspace_id", workspaceId)
+    .select("id");
+  if (error) return fail("Status ide gagal diubah: " + error.message);
+  if (!updated || updated.length === 0) return fail("Ide tidak ditemukan di workspace ini.");
   revalidatePlanning();
+  return ok("Status ide diubah.");
 }
 
 /**
@@ -1138,16 +1172,41 @@ export async function updatePlacementAction(
   return ok(`Placement diubah (versi v${nextVersion}).`, { versionNumber: nextVersion });
 }
 
-export async function deletePlacementAction(formData: FormData): Promise<void> {
+export async function deletePlacementAction(
+  prevOrForm: PlanningActionResult | FormData,
+  maybeFormData?: FormData,
+): Promise<PlanningActionResult> {
+  // Batch S-3 (S-7): dulu Promise<void> -- kegagalan tidak terlihat, dan
+  // placement tidak pernah diverifikasi milik konten/workspace yang dikirim
+  // (hanya mengandalkan RLS). Kini: verifikasi placement -> konten induk
+  // (workspace + kepemilikan lewat canEditSpecificContent) sebelum hapus.
+  const formData = maybeFormData ?? (prevOrForm as FormData);
   const placementId = String(formData.get("placementId") ?? "");
   const workspaceId = String(formData.get("workspaceId") ?? "");
-  if (!placementId || !workspaceId) return;
+  if (!placementId || !workspaceId)
+    return fail("Data tidak lengkap: placement dan workspace wajib diisi.");
   const { supabase, user } = await requireUser();
-  if (!supabase || !user) return;
+  if (!supabase || !user) return fail("Sesi berakhir. Masuk kembali lalu coba lagi.");
   const role = await requireRole(workspaceId, user.id);
-  if (!role || !can(role, "create_edit_content")) return;
+  if (!role || !can(role, "create_edit_content"))
+    return fail("Anda tidak punya akses untuk melepas placement di workspace ini.");
+  const { data: placement } = await supabase
+    .from("content_placements")
+    .select("id, content_item_id")
+    .eq("id", placementId)
+    .maybeSingle();
+  if (!placement) return fail("Placement tidak ditemukan.");
+  const { data: item } = await supabase
+    .from("content_items")
+    .select("id, workspace_id, owner_user_id")
+    .eq("id", placement.content_item_id)
+    .maybeSingle();
+  if (!item || item.workspace_id !== workspaceId)
+    return fail("Placement tidak ditemukan di workspace ini.");
+  if (!canEditSpecificContent(role, item.owner_user_id === user.id))
+    return fail("Anda tidak punya akses untuk melepas placement pada konten ini.");
   // RLS: placement hanya bisa dihapus oleh editor konten induknya.
-  // (e) T-4 — pra-pemeriksaan: jangan hapus placement yang sudah terbit atau
+  // (e) T-4 -- pra-pemeriksa: jangan hapus placement yang sudah terbit atau
   // masih punya job publishing aktif (trigger database juga menolaknya, agar
   // jejak audit tidak hilang).
   const { data: publishedProof } = await supabase
@@ -1161,9 +1220,20 @@ export async function deletePlacementAction(formData: FormData): Promise<void> {
     .eq("placement_id", placementId)
     .in("status", ["ready", "scheduled_locally", "sending", "needs_manual_action"])
     .limit(1);
-  if ((publishedProof?.length ?? 0) > 0 || (activeJobs?.length ?? 0) > 0) return;
-  await supabase.from("content_placements").delete().eq("id", placementId);
+  if ((publishedProof?.length ?? 0) > 0 || (activeJobs?.length ?? 0) > 0)
+    return fail(
+      "Placement sudah terbit atau masih punya job publishing aktif. Batalkan dulu job-nya.",
+    );
+  const { data: deleted, error } = await supabase
+    .from("content_placements")
+    .delete()
+    .eq("id", placementId)
+    .select("id");
+  if (error) return fail("Placement gagal dilepas: " + error.message);
+  if (!deleted || deleted.length === 0)
+    return fail("Placement tidak ditemukan atau sudah dilepas.");
   revalidatePlanning();
+  return ok("Placement dilepas.");
 }
 
 /** Jadwalkan ulang satu placement (RPC 0008). Kembalikan collision bila ada. */
@@ -1243,32 +1313,58 @@ export async function createTagAction(
   return ok("Tag dibuat.");
 }
 
-export async function linkTagAction(formData: FormData): Promise<void> {
+export async function linkTagAction(
+  prevOrForm: PlanningActionResult | FormData,
+  maybeFormData?: FormData,
+): Promise<PlanningActionResult> {
+  // Batch S-3 (S-7): dulu Promise<void> -- kegagalan insert (misalnya
+  // tag sudah tertaut atau RLS) tidak terlihat pengguna.
+  const formData = maybeFormData ?? (prevOrForm as FormData);
   const contentItemId = String(formData.get("contentItemId") ?? "");
   const tagId = String(formData.get("tagId") ?? "");
   const workspaceId = String(formData.get("workspaceId") ?? "");
-  if (!contentItemId || !tagId || !workspaceId) return;
+  if (!contentItemId || !tagId || !workspaceId)
+    return fail("Data tidak lengkap: konten, tag, dan workspace wajib diisi.");
   const { supabase, user } = await requireUser();
-  if (!supabase || !user) return;
+  if (!supabase || !user) return fail("Sesi berakhir. Masuk kembali lalu coba lagi.");
   const role = await requireRole(workspaceId, user.id);
-  if (!role || !can(role, "create_edit_content")) return;
-  await supabase.from("content_tags").insert({ content_item_id: contentItemId, tag_id: tagId });
+  if (!role || !can(role, "create_edit_content"))
+    return fail("Anda tidak punya akses untuk mengubah tag konten di workspace ini.");
+  const { error } = await supabase
+    .from("content_tags")
+    .insert({ content_item_id: contentItemId, tag_id: tagId });
+  if (error) {
+    if (error.code === "23505") return fail("Tag sudah tertaut ke konten ini.");
+    return fail("Tag gagal ditautkan: " + error.message);
+  }
   revalidatePlanning();
+  return ok("Tag ditautkan ke konten.");
 }
 
-export async function unlinkTagAction(formData: FormData): Promise<void> {
+export async function unlinkTagAction(
+  prevOrForm: PlanningActionResult | FormData,
+  maybeFormData?: FormData,
+): Promise<PlanningActionResult> {
+  // Batch S-3 (S-7): dulu Promise<void> -- kegagalan delete tidak terlihat.
+  const formData = maybeFormData ?? (prevOrForm as FormData);
   const contentItemId = String(formData.get("contentItemId") ?? "");
   const tagId = String(formData.get("tagId") ?? "");
   const workspaceId = String(formData.get("workspaceId") ?? "");
-  if (!contentItemId || !tagId || !workspaceId) return;
+  if (!contentItemId || !tagId || !workspaceId)
+    return fail("Data tidak lengkap: konten, tag, dan workspace wajib diisi.");
   const { supabase, user } = await requireUser();
-  if (!supabase || !user) return;
+  if (!supabase || !user) return fail("Sesi berakhir. Masuk kembali lalu coba lagi.");
   const role = await requireRole(workspaceId, user.id);
-  if (!role || !can(role, "create_edit_content")) return;
-  await supabase
+  if (!role || !can(role, "create_edit_content"))
+    return fail("Anda tidak punya akses untuk mengubah tag konten di workspace ini.");
+  const { data: deleted, error } = await supabase
     .from("content_tags")
     .delete()
     .eq("content_item_id", contentItemId)
-    .eq("tag_id", tagId);
+    .eq("tag_id", tagId)
+    .select("content_item_id");
+  if (error) return fail("Tag gagal dilepas: " + error.message);
+  if (!deleted || deleted.length === 0) return fail("Tag tidak tertaut ke konten ini.");
   revalidatePlanning();
+  return ok("Tag dilepas dari konten.");
 }

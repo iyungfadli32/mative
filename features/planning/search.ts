@@ -24,6 +24,7 @@ export type PlanningFilters = {
   month: string;
   /** Hanya yang belum terjadwal (kalender backlog). */
   unscheduledOnly: boolean;
+  includeArchived: boolean;
 };
 
 export const EMPTY_FILTERS: Omit<PlanningFilters, "workspaceId"> = {
@@ -40,6 +41,7 @@ export const EMPTY_FILTERS: Omit<PlanningFilters, "workspaceId"> = {
   priority: "",
   month: "",
   unscheduledOnly: false,
+  includeArchived: false,
 };
 
 const PARAM_KEYS: Array<keyof Omit<PlanningFilters, "workspaceId" | "unscheduledOnly">> = [
@@ -72,6 +74,7 @@ export function parsePlanningFilters(
     (filters as unknown as Record<string, string>)[key] = get(key).trim();
   }
   filters.unscheduledOnly = get("unscheduledOnly") === "1";
+  filters.includeArchived = get("includeArchived") === "1";
   // Bulan default: bulan berjalan (format YYYY-MM).
   if (!filters.month) {
     const now = new Date();
@@ -91,6 +94,7 @@ export function buildPlanningQueryString(
     if (v) params.set(key, v);
   }
   if (filters.unscheduledOnly) params.set("unscheduledOnly", "1");
+  if (filters.includeArchived) params.set("includeArchived", "1");
   return params.toString();
 }
 /**
@@ -113,15 +117,37 @@ export function carrySearchParams(
   return carried;
 }
 
-/** Apakah satu content item cocok dengan kata kunci (judul/deskripsi/tujuan)? */
+/** Apakah satu content item cocok dengan kata kunci (judul/deskripsi/tujuan/naskah/caption/tag/brand/campaign)? */
 export function matchesContentSearch(
-  item: { title: string; internal_description: string | null; objective: string | null },
+  item: {
+    title: string;
+    internal_description: string | null;
+    objective: string | null;
+    script?: string | null;
+    caption?: string | null;
+    tags?: string[] | null;
+    brandName?: string | null;
+    campaignName?: string | null;
+  },
   query: string,
 ): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
-  const haystack =
-    `${item.title} ${item.internal_description ?? ""} ${item.objective ?? ""}`.toLowerCase();
+  // Batch S-3 (S-9): cari juga di naskah, caption, tag, nama brand, dan
+  // nama campaign. Field tambahan bersifat opsional: pemanggil yang tidak
+  // memuatnya tetap cocok seperti dulu.
+  const haystack = [
+    item.title,
+    item.internal_description ?? "",
+    item.objective ?? "",
+    item.script ?? "",
+    item.caption ?? "",
+    (item.tags ?? []).join(" "),
+    item.brandName ?? "",
+    item.campaignName ?? "",
+  ]
+    .join(" ")
+    .toLowerCase();
   return q.split(/\s+/).every((word) => haystack.includes(word));
 }
 
@@ -132,6 +158,7 @@ export type FilterableContent = {
   production_status: string;
   priority: string | null;
   owner_user_id: string;
+  archived_at?: string | null;
   placements?: Array<{
     social_channel_id: string;
     platform_format: string | null;
@@ -146,6 +173,7 @@ export function applyContentFilters<T extends FilterableContent>(
   filters: PlanningFilters,
 ): T[] {
   return items.filter((item) => {
+    if (!filters.includeArchived && item.archived_at) return false;
     if (filters.brandId && item.brand_id !== filters.brandId) return false;
     if (filters.campaignId && item.campaign_id !== filters.campaignId) return false;
     if (filters.pillarId && item.pillar_id !== filters.pillarId) return false;

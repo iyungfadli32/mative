@@ -6,16 +6,7 @@ import { Button } from "@/components/ui/Button";
 import type { PlanningActionResult } from "../actions";
 import type { Audience, Brand, Campaign, ContentItem, ContentPillar } from "../types";
 import { FUNNEL_STAGE_LABELS, PRIORITY_LABELS } from "../constants";
-
-function toDatetimeLocalValue(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  // datetime-local memakai waktu dinding lokal browser; nilai disimpan UTC
-  // oleh server setelah parsing ISO.
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
+import { utcIsoToDatetimeLocalValue } from "@/lib/time";
 
 /**
  * Form buat/edit content item (P2-09). Edit field kunci → versi baru
@@ -191,9 +182,10 @@ export function ContentForm({
           Prioritas
           <select
             name="priority"
-            defaultValue={initial?.priority ?? "medium"}
+            defaultValue={initial?.priority ?? ""}
             className="h-10 rounded-[10px] border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 text-sm font-normal"
           >
+            <option value="">— Tanpa prioritas —</option>
             {Object.entries(PRIORITY_LABELS).map(([v, l]) => (
               <option key={v} value={v}>
                 {l}
@@ -207,7 +199,9 @@ export function ContentForm({
           type="datetime-local"
           label={`Tenggat produksi (zona ${timezone})`}
           defaultValue={
-            prefillDueAt ? `${prefillDueAt}T09:00` : toDatetimeLocalValue(initial?.due_at ?? null)
+            prefillDueAt
+              ? `${prefillDueAt}T09:00`
+              : utcIsoToDatetimeLocalValue(initial?.due_at ?? null, timezone)
           }
         />
       </div>

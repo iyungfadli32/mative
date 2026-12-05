@@ -5,6 +5,7 @@ import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { PlanningShell } from "@/features/planning/components/PlanningShell";
 import { ContentForm } from "@/features/planning/components/ContentForm";
 import { PlacementForm } from "@/features/planning/components/PlacementForm";
+import { DeletePlacementForm } from "@/features/planning/components/DeletePlacementForm";
 import { TransitionForm } from "@/features/planning/components/TransitionForm";
 import { DistributionForm } from "@/features/planning/components/DistributionForm";
 import { StatusHistory } from "@/features/planning/components/StatusHistory";
@@ -15,7 +16,6 @@ import { Button } from "@/components/ui/Button";
 import {
   createPlacementAction,
   deleteContentItemAction,
-  deletePlacementAction,
   duplicateContentItemAction,
   transitionContentAction,
   updateContentAction,
@@ -241,7 +241,13 @@ async function KontenDetailContent({
       ) : null}
       {tab === "placements" ? (
         <Suspense fallback={<LoadingSkeleton lines={4} label="Memuat bagian…" />}>
-          <PlacementsTab item={item} workspaceId={workspaceId} canEdit={canEdit} role={role} />
+          <PlacementsTab
+            item={item}
+            workspaceId={workspaceId}
+            canEdit={canEdit}
+            role={role}
+            timezone={timezone}
+          />
         </Suspense>
       ) : null}
       {tab === "tasks" ? (
@@ -325,11 +331,13 @@ async function OverviewTab({
 }) {
   const supabase = await getSupabaseServerClient();
   if (!supabase) return <p className="text-sm">Supabase belum dikonfigurasi.</p>;
-  const [brands, campaigns, pillars, audiences] = await Promise.all([
+  // Batch S-3 (S-12): anggota untuk nama aktor di StatusHistory.
+  const [brands, campaigns, pillars, audiences, members] = await Promise.all([
     listBrands(supabase, workspaceId),
     listCampaigns(supabase, workspaceId),
     listPillars(supabase, workspaceId),
     listAudiences(supabase, workspaceId),
+    listWorkspaceMembers(supabase, workspaceId),
   ]);
   return (
     <div className="flex flex-col gap-6">
@@ -403,7 +411,7 @@ async function OverviewTab({
       <section className="rounded-2xl border border-[var(--mt-border)] bg-[var(--mt-surface)] p-4">
         <h2 className="font-semibold">Riwayat status ({events.length})</h2>
         <div className="mt-3">
-          <StatusHistory events={events} />
+          <StatusHistory events={events} members={members} />
         </div>
       </section>
     </div>
@@ -608,11 +616,13 @@ async function PlacementsTab({
   workspaceId,
   canEdit,
   role,
+  timezone,
 }: {
   item: NonNullable<Awaited<ReturnType<typeof getContentItemDetail>>["item"]["data"]>;
   workspaceId: string;
   canEdit: boolean;
   role: WorkspaceRole;
+  timezone: string;
 }) {
   const supabase = await getSupabaseServerClient();
   if (!supabase) return <p className="text-sm">Supabase belum dikonfigurasi.</p>;
@@ -716,6 +726,7 @@ async function PlacementsTab({
                       <div className="mt-3 max-w-xl">
                         <PlacementForm
                           workspaceId={workspaceId}
+                          workspaceTimezone={timezone}
                           contentItemId={item.id}
                           channels={brandChannels}
                           initial={p}
@@ -724,18 +735,12 @@ async function PlacementsTab({
                         />
                       </div>
                     </details>
-                    <form action={deletePlacementAction}>
-                      <p className="text-sm text-[var(--mt-text-muted)]">
-                        Menghapus placement juga menghapus job publishing dan riwayatnya. Placement
-                        yang sudah terbit atau masih punya job aktif tidak bisa dilepas — batalkan
-                        dulu job-nya.
-                      </p>
-                      <input type="hidden" name="placementId" value={p.id} />
-                      <input type="hidden" name="workspaceId" value={workspaceId} />
-                      <Button type="submit" size="sm" variant="ghost">
-                        Lepas placement ini
-                      </Button>
-                    </form>
+                    <p className="text-sm text-[var(--mt-text-muted)]">
+                      Menghapus placement juga menghapus job publishing dan riwayatnya. Placement
+                      yang sudah terbit atau masih punya job aktif tidak bisa dilepas — batalkan
+                      dulu job-nya.
+                    </p>
+                    <DeletePlacementForm placementId={p.id} workspaceId={workspaceId} />
                   </div>
                 ) : null}
               </li>
@@ -757,6 +762,7 @@ async function PlacementsTab({
           <div className="mt-3 max-w-xl">
             <PlacementForm
               workspaceId={workspaceId}
+              workspaceTimezone={timezone}
               contentItemId={item.id}
               channels={freeChannels}
               initial={null}

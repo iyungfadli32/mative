@@ -364,15 +364,23 @@ export function UnlinkBrandButton({
   brandId: string;
   brandName: string;
 }) {
+  // Batch S-3 (S-7): tampilkan hasil aksi unlink (dulu void, gagal diam-diam).
+  const [state, formAction, pending] = useActionState(unlinkCampaignBrandAction, {
+    ok: false,
+    message: "",
+  });
   return (
-    <form action={unlinkCampaignBrandAction} className="inline">
-      <input type="hidden" name="campaignId" value={campaignId} />
-      <input type="hidden" name="workspaceId" value={workspaceId} />
-      <input type="hidden" name="brandId" value={brandId} />
-      <Button type="submit" variant="secondary" size="sm">
-        Lepas {brandName}
-      </Button>
-    </form>
+    <>
+      <form action={formAction} className="inline">
+        <input type="hidden" name="campaignId" value={campaignId} />
+        <input type="hidden" name="workspaceId" value={workspaceId} />
+        <input type="hidden" name="brandId" value={brandId} />
+        <Button type="submit" variant="secondary" size="sm" loading={pending}>
+          Lepas {brandName}
+        </Button>
+      </form>
+      <ResultMessage state={state} />
+    </>
   );
 }
 

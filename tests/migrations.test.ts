@@ -22,7 +22,7 @@ function migrationFiles(): Array<{ name: string; sql: string }> {
 }
 
 describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
-  it("memiliki 37 migrasi berversi berurutan 0001—0037", () => {
+  it("memiliki 38 migrasi berversi berurutan 0001—0038", () => {
     const files = migrationFiles();
     expect(files.map((f) => f.name)).toEqual([
       "0001_profiles.sql",
@@ -62,6 +62,7 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       "0035_batch_s2_reschedule_collision_window.sql",
       "0036_batch_s2_create_content_from_template.sql",
       "0037_batch_s2_pillar_brand_scope.sql",
+      "0038_batch_s3_status_event_kind.sql",
     ]);
   });
 
@@ -91,6 +92,7 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       // 0035 hanya mendefinisikan ulang reschedule_placement() + grant (tanpa tabel/policy baru).
       // 0036 hanya mendefinisikan create_content_from_template() + grant (tanpa tabel/policy baru).
       // 0037 hanya mendefinisikan ulang validate_content_item_scope() (tanpa tabel/policy baru).
+      // 0038 hanya menambah kolom kind + placement_id di content_status_events + mendefinisikan ulang change_placement_distribution() (tanpa tabel/policy baru).
       if (
         name === "0008_planning_transactions.sql" ||
         name === "0010_production_transactions.sql" ||
@@ -111,7 +113,8 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
         name === "0034_batch_s1_invitation_checks.sql" ||
         name === "0035_batch_s2_reschedule_collision_window.sql" ||
         name === "0036_batch_s2_create_content_from_template.sql" ||
-        name === "0037_batch_s2_pillar_brand_scope.sql"
+        name === "0037_batch_s2_pillar_brand_scope.sql" ||
+        name === "0038_batch_s3_status_event_kind.sql"
       ) {
         expect(sql, `${name} tidak boleh membuat tabel`).not.toMatch(/create table/i);
         expect(sql, `${name} harus berisi fungsi RPC`).toMatch(/create or replace function/i);

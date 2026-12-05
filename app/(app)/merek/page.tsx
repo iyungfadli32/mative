@@ -78,6 +78,7 @@ async function MerekContent({ workspaceId, role }: { workspaceId: string; role: 
             {brands.data.map((b) => (
               <li
                 key={b.id}
+                id={`merek-${b.id}`}
                 className="rounded-2xl border border-[var(--mt-border)] bg-[var(--mt-surface)] p-4"
               >
                 <div className="flex flex-wrap items-center gap-2">

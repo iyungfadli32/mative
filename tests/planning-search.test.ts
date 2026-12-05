@@ -23,6 +23,7 @@ const baseFilters: PlanningFilters = {
   priority: "",
   month: "2026-11",
   unscheduledOnly: false,
+  includeArchived: false,
 };
 
 const items: FilterableContent[] = [
@@ -131,5 +132,45 @@ describe("Pencarian + filter konten (murni)", () => {
     expect(applyContentFilters(items, { ...baseFilters, priority: "high" })).toHaveLength(1);
     expect(applyContentFilters(items, { ...baseFilters, campaignId: "c1" })).toHaveLength(2);
     expect(applyContentFilters(items, { ...baseFilters, pillarId: "p1" })).toHaveLength(1);
+  });
+});
+
+describe("Batch S-3 - arsip dan pencarian diperluas (S-8, S-9)", () => {
+  it("includeArchived: parse + build round-trip", () => {
+    const parsed = parsePlanningFilters(
+      new URLSearchParams("workspace=ws-1&includeArchived=1"),
+      "ws-1",
+    );
+    expect(parsed.includeArchived).toBe(true);
+    expect(buildPlanningQueryString(parsed)).toContain("includeArchived=1");
+    const off = parsePlanningFilters(new URLSearchParams("workspace=ws-1"), "ws-1");
+    expect(off.includeArchived).toBe(false);
+    expect(buildPlanningQueryString(off)).not.toContain("includeArchived=");
+  });
+
+  it("matchesContentSearch: cocok di script/caption/tag/brand/campaign", () => {
+    const item = {
+      title: "Promo Skincare November",
+      internal_description: "Edukasi bahan aktif",
+      objective: "Awareness",
+      script: "Buka dengan hook soal retinol",
+      caption: "Diskon akhir pekan",
+      tags: ["skincare", "retinol"],
+      brandName: "GlowLab",
+      campaignName: "Ramadan Sale",
+    };
+    expect(matchesContentSearch(item, "retinol")).toBe(true);
+    expect(matchesContentSearch(item, "diskon")).toBe(true);
+    expect(matchesContentSearch(item, "glowlab")).toBe(true);
+    expect(matchesContentSearch(item, "ramadan")).toBe(true);
+    expect(matchesContentSearch(item, "tidakada")).toBe(false);
+  });
+
+  it("applyContentFilters: arsip disembunyikan default, tampil bila includeArchived", () => {
+    const archived: FilterableContent = { ...items[0], archived_at: "2026-11-20T00:00:00.000Z" };
+    expect(applyContentFilters([items[0], archived], baseFilters)).toHaveLength(1);
+    expect(
+      applyContentFilters([items[0], archived], { ...baseFilters, includeArchived: true }),
+    ).toHaveLength(2);
   });
 });

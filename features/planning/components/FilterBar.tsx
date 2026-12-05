@@ -21,6 +21,7 @@ export function FilterBar({
   resetHref,
   dateFilter,
   hidden,
+  includeArchived,
 }: {
   action: string;
   workspaceId: string;
@@ -32,6 +33,8 @@ export function FilterBar({
   dateFilter?: { name: string; label: string; value: string };
   /** Nilai yang dipertahankan di URL saat filter dikirim (mis. month, view). */
   hidden?: Record<string, string>;
+  // Batch S-3 (S-8): bila diberikan, tampilkan checkbox arsip.
+  includeArchived?: boolean;
 }) {
   return (
     <form
@@ -48,7 +51,8 @@ export function FilterBar({
       {typeof query === "string" ? (
         <label className="flex min-w-52 flex-1 flex-col gap-1 text-sm font-medium">
           {queryLabel}
-          <input key={query ?? ""}
+          <input
+            key={query ?? ""}
             type="search"
             name="q"
             defaultValue={query}
@@ -60,7 +64,8 @@ export function FilterBar({
       {fields.map((f) => (
         <label key={f.name} className="flex flex-col gap-1 text-sm font-medium">
           {f.label}
-          <select key={f.value}
+          <select
+            key={f.value}
             name={f.name}
             defaultValue={f.value}
             className="h-10 rounded-[10px] border border-[var(--mt-border)] bg-[var(--mt-surface)] px-2 text-sm font-normal"
@@ -77,12 +82,24 @@ export function FilterBar({
       {dateFilter ? (
         <label className="flex flex-col gap-1 text-sm font-medium">
           {dateFilter.label}
-          <input key={dateFilter.value ?? ""}
+          <input
+            key={dateFilter.value ?? ""}
             type="date"
             name={dateFilter.name}
             defaultValue={dateFilter.value}
             className="h-10 rounded-[10px] border border-[var(--mt-border)] bg-[var(--mt-surface)] px-2 text-sm font-normal"
           />
+        </label>
+      ) : null}
+      {typeof includeArchived === "boolean" ? (
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input
+            type="checkbox"
+            name="includeArchived"
+            value="1"
+            defaultChecked={includeArchived}
+          />
+          Tampilkan konten arsip
         </label>
       ) : null}
       <Button type="submit" size="sm">

@@ -8,6 +8,7 @@ import { ChannelIcon } from "@/components/ui/ChannelIcon";
 import { ProductionStatusBadge } from "@/components/ui/Badges";
 import { reschedulePlacementAction, type PlanningActionResult } from "../actions";
 import {
+  COLLISION_WINDOW_MINUTES,
   buildMonthGrid,
   dateKeyInTimezone,
   monthLabel,
@@ -451,7 +452,7 @@ export function CalendarClient({
         open={collision !== null}
         onClose={() => setCollision(null)}
         title="Jadwal bentrok"
-        description="Sudah ada placement lain di channel yang sama pada waktu yang sama persis. Pilih tindakan — tidak ada yang ditimpa diam-diam."
+        description={`Sudah ada placement lain di channel yang sama dalam ${COLLISION_WINDOW_MINUTES} menit dari waktu ini. Pilih tindakan — tidak ada yang ditimpa diam-diam.`}
       >
         {collision ? (
           <div className="flex flex-col gap-2">

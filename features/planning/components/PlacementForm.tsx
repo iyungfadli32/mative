@@ -1,11 +1,12 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import type { PlanningActionResult } from "../actions";
 import type { ContentPlacement, SocialChannel } from "../types";
 import { PLATFORM_FORMAT_LABELS, PLATFORM_LABELS } from "../constants";
+import { formatInTimezone } from "@/lib/time";
 
 /**
  * Form tambah/edit placement (P2-10). Jadwal + status distribusi TIDAK
@@ -26,6 +27,7 @@ export function PlacementForm({
   // freeChannels jadi kosong sesudah revalidasi). Saat disabled, tombol
   // kirim + select channel nonaktif; penjelasannya dirender pemanggil.
   disabled = false,
+  workspaceTimezone,
 }: {
   workspaceId: string;
   contentItemId: string;
@@ -34,11 +36,17 @@ export function PlacementForm({
   action: (prev: PlanningActionResult, formData: FormData) => Promise<PlanningActionResult>;
   submitLabel: string;
   disabled?: boolean;
+  workspaceTimezone?: string;
 }) {
   const [state, formAction, pending] = useActionState(action, {
     ok: false,
     message: "",
   });
+  const [selectedChannelId, setSelectedChannelId] = useState(initial?.social_channel_id ?? "");
+  // Batch S-3 (S-10): zona placement = zona placement (edit), lalu zona workspace, lalu zona channel terpilih, lalu Asia/Jakarta.
+  const selectedChannel = channels.find((c) => c.id === selectedChannelId);
+  const timezone =
+    initial?.timezone ?? workspaceTimezone ?? selectedChannel?.timezone ?? "Asia/Jakarta";
   return (
     <form action={formAction} className="flex flex-col gap-4">
       <input type="hidden" name="workspaceId" value={workspaceId} />
@@ -64,6 +72,7 @@ export function PlacementForm({
         <select
           name="socialChannelId"
           defaultValue={initial?.social_channel_id ?? ""}
+          onChange={(e) => setSelectedChannelId(e.target.value)}
           required
           disabled={disabled || Boolean(initial)}
           className="h-10 rounded-[10px] border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 text-sm font-normal"
@@ -122,10 +131,15 @@ export function PlacementForm({
         />
       ) : (
         <p className="text-sm text-[var(--mt-text-muted)]">
-          Jadwal saat ini: {initial.scheduled_at ?? "belum terjadwal"} — ubah lewat kalender.
+          Jadwal saat ini:{" "}
+          {initial.scheduled_at
+            ? formatInTimezone(initial.scheduled_at, initial.timezone ?? "Asia/Jakarta")
+            : "belum terjadwal"}
+          {initial.scheduled_at ? " (zona " + (initial.timezone ?? "Asia/Jakarta") + ")" : ""} —
+          ubah lewat kalender.
         </p>
       )}
-      <input type="hidden" name="timezone" value={initial?.timezone ?? "Asia/Jakarta"} />
+      <input type="hidden" name="timezone" value={timezone} />
       {state.message ? (
         <p role={state.ok ? "status" : "alert"} className="text-sm">
           {state.message}

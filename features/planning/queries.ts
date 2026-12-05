@@ -165,23 +165,29 @@ export async function listContentItems(
   // konten yang sudah di-soft-delete.
   let total = 0;
   try {
-    const { count } = await supabase
+    // Batch S-3 (S-8): arsip disembunyikan secara default; total ikut
+    // menyaring arsip agar peringatan terpotong tidak salah hitung.
+    let countQuery = supabase
       .from("content_items")
       .select("id", { count: "exact", head: true })
       .eq("workspace_id", filters.workspaceId)
       .is("deleted_at", null)
       .is("deleted_at", null);
+    if (!filters.includeArchived) countQuery = countQuery.is("archived_at", null);
+    const { count } = await countQuery;
     total = count ?? 0;
   } catch {
     total = 0;
   }
+  // Batch S-3 (S-8): arsip disembunyikan secara default (lihat
+  // includeArchived di PlanningFilters); kalender/board memakai query ini.
+  let itemsQuery = supabase
+    .from("content_items")
+    .select(CONTENT_SELECT)
+    .eq("workspace_id", filters.workspaceId);
+  if (!filters.includeArchived) itemsQuery = itemsQuery.is("archived_at", null);
   const result = await runQuery<ContentItemWithRelations[]>(
-    supabase
-      .from("content_items")
-      .select(CONTENT_SELECT)
-      .eq("workspace_id", filters.workspaceId)
-      .order("created_at", { ascending: false })
-      .limit(200),
+    itemsQuery.order("created_at", { ascending: false }).limit(200),
     [],
   );
   const truncated = result.data.length >= 200 && total > result.data.length;
@@ -205,7 +211,16 @@ export async function listContentItems(
     filters,
   ).map((item) => result.data.find((r) => r.id === item.id) as ContentItemWithRelations);
   const searched = filters.q
-    ? filtered.filter((item) => matchesContentSearch(item, filters.q))
+    ? filtered.filter((item) =>
+        matchesContentSearch(
+          {
+            ...item,
+            brandName: item.brand?.name ?? null,
+            campaignName: item.campaign?.name ?? null,
+          },
+          filters.q,
+        ),
+      )
     : filtered;
   return { data: searched, error: null, unavailable: false, total, truncated };
 }
@@ -341,13 +356,108 @@ export async function searchPlanning(
       detail: `Konten · ${c.production_status}`,
       href: `/konten/${c.id}?workspace=${workspaceId}`,
     });
+  // Batch S-3 (S-9): konten yang cocok lewat naskah/caption/tag/nama
+  // brand/nama campaign tidak muncul di query judul di atas -- cari
+  // juga di content_versions, content_tags, brands, dan campaigns,
+  // lalu gabungkan (tanpa duplikat) ke hits konten.
+  const seenContentIds = new Set(hits.map((h) => h.id));
+  const extraContentIds = new Set<string>();
+  const versionMatches = await runQuery<{ content_item_id: string }[]>(
+    supabase
+      .from("content_versions")
+      .select("content_item_id")
+      .or("script.ilike." + pattern + ",caption.ilike." + pattern)
+      .limit(40),
+    [],
+  );
+  for (const v of versionMatches.data) {
+    if (v.content_item_id) extraContentIds.add(v.content_item_id);
+  }
+  const tagMatches = await runQuery<{ id: string }[]>(
+    supabase
+      .from("tags")
+      .select("id")
+      .eq("workspace_id", workspaceId)
+      .ilike("name", pattern)
+      .limit(10),
+    [],
+  );
+  const tagIds = tagMatches.data.map((t) => t.id);
+  if (tagIds.length > 0) {
+    const tagLinks = await runQuery<{ content_item_id: string }[]>(
+      supabase.from("content_tags").select("content_item_id").in("tag_id", tagIds).limit(40),
+      [],
+    );
+    for (const l of tagLinks.data) {
+      if (l.content_item_id) extraContentIds.add(l.content_item_id);
+    }
+  }
+  if (brands.data.length > 0) {
+    const brandContent = await runQuery<{ id: string }[]>(
+      supabase
+        .from("content_items")
+        .select("id")
+        .eq("workspace_id", workspaceId)
+        .in(
+          "brand_id",
+          brands.data.map((b) => b.id),
+        )
+        .limit(20),
+      [],
+    );
+    for (const bc of brandContent.data) extraContentIds.add(bc.id);
+  }
+  if (campaigns.data.length > 0) {
+    const campaignContent = await runQuery<{ id: string }[]>(
+      supabase
+        .from("content_items")
+        .select("id")
+        .eq("workspace_id", workspaceId)
+        .in(
+          "campaign_id",
+          campaigns.data.map((c) => c.id),
+        )
+        .limit(20),
+      [],
+    );
+    for (const cc of campaignContent.data) extraContentIds.add(cc.id);
+  }
+  const extraIds = [...extraContentIds].filter((id) => !seenContentIds.has(id));
+  if (extraIds.length > 0) {
+    const extraContents = await runQuery<
+      {
+        id: string;
+        title: string;
+        production_status: string;
+      }[]
+    >(
+      supabase
+        .from("content_items")
+        .select("id, title, production_status")
+        .eq("workspace_id", workspaceId)
+        .is("deleted_at", null)
+        .in("id", extraIds)
+        .limit(10),
+      [],
+    );
+    for (const c of extraContents.data) {
+      hits.push({
+        kind: "content",
+        id: c.id,
+        title: c.title,
+        detail: "Konten · " + c.production_status,
+        href: "/konten/" + c.id + "?workspace=" + workspaceId,
+      });
+    }
+  }
+
   for (const c of campaigns.data)
     hits.push({
       kind: "campaign",
       id: c.id,
       title: c.name,
       detail: `Campaign · ${c.status}`,
-      href: `/kampanye?workspace=${workspaceId}`,
+      href: "/kampanye/" + c.id + "?workspace=" + workspaceId,
     });
   for (const i of ideas.data)
     hits.push({
@@ -355,7 +465,7 @@ export async function searchPlanning(
       id: i.id,
       title: i.title,
       detail: `Ide · ${i.status ?? "-"}`,
-      href: `/ide?workspace=${workspaceId}`,
+      href: "/ide?workspace=" + workspaceId + "&idea=" + i.id,
     });
   for (const b of brands.data)
     hits.push({
@@ -363,7 +473,7 @@ export async function searchPlanning(
       id: b.id,
       title: b.name,
       detail: `Brand · ${b.status}`,
-      href: `/merek?workspace=${workspaceId}`,
+      href: "/merek?workspace=" + workspaceId + "#merek-" + b.id,
     });
   return { data: hits, error: null, unavailable: false };
 }

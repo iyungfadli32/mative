@@ -154,6 +154,7 @@ async function KalenderContent({
       <FilterBar
         action="/kalender"
         workspaceId={workspaceId}
+        includeArchived={filters.includeArchived}
         hidden={carried}
         fields={[
           {

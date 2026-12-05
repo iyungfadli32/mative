@@ -9,7 +9,7 @@ import { PLANNING_TABLES_UNAVAILABLE_ID } from "@/features/planning/context";
 import { canCreateIdeas } from "@/features/planning/transitions";
 import { IDEA_SOURCE_TYPE_LABELS, IDEA_STATUS_LABELS } from "@/features/planning/constants";
 import type { WorkspaceRole } from "@/lib/permissions";
-import { updateIdeaStatusAction } from "@/features/planning/actions";
+import { IdeaStatusForm } from "@/features/planning/components/IdeaStatusForm";
 import { ConvertIdeaButton } from "./ConvertIdeaButton";
 import { IdeaForm } from "./IdeaForm";
 
@@ -287,40 +287,35 @@ async function IdeContent({
                       </span>
                     )}
                     {idea.status !== "converted" && idea.status !== "dropped" && canCreate ? (
-                      <form action={updateIdeaStatusAction}>
-                        <input type="hidden" name="ideaId" value={idea.id} />
-                        <input type="hidden" name="workspaceId" value={workspaceId} />
-                        <input
-                          type="hidden"
-                          name="status"
-                          value={idea.status === "considering" ? "new" : "considering"}
-                        />
-                        <Button type="submit" size="sm" variant="secondary">
-                          {idea.status === "considering"
+                      <IdeaStatusForm
+                        ideaId={idea.id}
+                        workspaceId={workspaceId}
+                        status={idea.status === "considering" ? "new" : "considering"}
+                        label={
+                          idea.status === "considering"
                             ? "Tandai belum dipertimbangkan"
-                            : "Tandai dipertimbangkan"}
-                        </Button>
-                      </form>
+                            : "Tandai dipertimbangkan"
+                        }
+                        variant="secondary"
+                      />
                     ) : null}
                     {idea.status !== "converted" && idea.status !== "dropped" && canCreate ? (
-                      <form action={updateIdeaStatusAction}>
-                        <input type="hidden" name="ideaId" value={idea.id} />
-                        <input type="hidden" name="workspaceId" value={workspaceId} />
-                        <input type="hidden" name="status" value="dropped" />
-                        <Button type="submit" size="sm" variant="ghost">
-                          Batalkan ide
-                        </Button>
-                      </form>
+                      <IdeaStatusForm
+                        ideaId={idea.id}
+                        workspaceId={workspaceId}
+                        status="dropped"
+                        label="Batalkan ide"
+                        variant="ghost"
+                      />
                     ) : null}
                     {idea.status === "dropped" && canCreate ? (
-                      <form action={updateIdeaStatusAction}>
-                        <input type="hidden" name="ideaId" value={idea.id} />
-                        <input type="hidden" name="workspaceId" value={workspaceId} />
-                        <input type="hidden" name="status" value="new" />
-                        <Button type="submit" size="sm" variant="secondary">
-                          Pulihkan ide
-                        </Button>
-                      </form>
+                      <IdeaStatusForm
+                        ideaId={idea.id}
+                        workspaceId={workspaceId}
+                        status="new"
+                        label="Pulihkan ide"
+                        variant="secondary"
+                      />
                     ) : null}
                   </div>
                 </li>

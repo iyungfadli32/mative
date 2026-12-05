@@ -43,6 +43,44 @@ export function formatDateOnly(
 }
 
 /** Label zona waktu yang sedang dipakai (ditampilkan di UI bila relevan). */
+/**
+ * Batch S-3 (S-11): ubah ISO UTC menjadi nilai datetime-local
+ * (YYYY-MM-DDTHH:MM) dalam zona waktu yang diminta, bukan zona browser.
+ * Dipakai ContentForm agar tenggat awal tampil di zona workspace.
+ * Zona tidak valid memakai jam lokal browser (perilaku lama).
+ */
+export function utcIsoToDatetimeLocalValue(
+  isoUtc: string | null | undefined,
+  timeZone: string,
+): string {
+  if (!isoUtc) return "";
+  const date = new Date(isoUtc);
+  if (Number.isNaN(date.getTime())) return "";
+  if (!isValidTimezone(timeZone)) {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const y = date.getFullYear();
+    const m = pad(date.getMonth() + 1);
+    const d = pad(date.getDate());
+    const h = pad(date.getHours());
+    const mi = pad(date.getMinutes());
+    return y + "-" + m + "-" + d + "T" + h + ":" + mi;
+  }
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? "";
+  return (
+    get("year") + "-" + get("month") + "-" + get("day") + "T" + get("hour") + ":" + get("minute")
+  );
+}
+
 export function timezoneLabel(timeZone: string = DEFAULT_TIMEZONE): string {
   return timeZone === "Asia/Jakarta" ? "WIB (Asia/Jakarta)" : timeZone;
 }
