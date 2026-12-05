@@ -5,7 +5,7 @@
  */
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import {
@@ -149,25 +149,37 @@ export function DeleteTemplateForm({
     ok: false,
     message: "",
   });
+  const [confirming, setConfirming] = useState(false);
   return (
-    <form
-      action={formAction}
-      onSubmit={(e) => {
-        if (
-          !window.confirm(
-            `Hapus template "${templateName}"? Template yang dihapus tidak bisa dikembalikan.`,
-          )
-        ) {
-          e.preventDefault();
-        }
-      }}
-    >
-      <input type="hidden" name="workspaceId" value={workspaceId} />
-      <input type="hidden" name="templateId" value={templateId} />
-      <Button type="submit" size="sm" variant="ghost" disabled={pending}>
-        {pending ? "Menghapus…" : "Hapus template"}
-      </Button>
+    <div>
+      {!confirming ? (
+        <Button type="button" size="sm" variant="ghost" onClick={() => setConfirming(true)}>
+          Hapus template
+        </Button>
+      ) : (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3">
+          <p className="text-sm">
+            Hapus template &ldquo;{templateName}&rdquo;? Template yang dihapus tidak bisa
+            dikembalikan.
+          </p>
+          <form action={formAction} className="mt-2 flex flex-wrap gap-2">
+            <input type="hidden" name="workspaceId" value={workspaceId} />
+            <input type="hidden" name="templateId" value={templateId} />
+            <Button type="submit" size="sm" variant="ghost" disabled={pending}>
+              {pending ? "Menghapus…" : "Ya, hapus template"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => setConfirming(false)}
+            >
+              Batal
+            </Button>
+          </form>
+        </div>
+      )}
       <ResultMessage state={state} />
-    </form>
+    </div>
   );
 }

@@ -46,12 +46,17 @@ import {
   markNotificationReadSchema,
   restoreVersionSchema,
   setDefaultBriefTemplateSchema,
+  taskChecklistDeleteSchema,
   taskChecklistSchema,
   taskChecklistToggleSchema,
+  taskChecklistUpdateSchema,
   taskSchema,
   taskStatusSchema,
+  taskUpdateSchema,
   updateBriefSchema,
 } from "@/lib/validation/schemas";
+import { DEFAULT_TIMEZONE } from "@/lib/time";
+import { zonedWallClockToUtcIso } from "@/features/publishing/utils";
 import { getCallerRole, PLANNING_TABLES_UNAVAILABLE_ID } from "@/features/planning/context";
 import { canEditSpecificContent } from "@/features/planning/transitions";
 import { isValidTaskTransition } from "./transitions";
@@ -312,7 +317,7 @@ export async function toggleChecklistItemAction(
   if (!role || !can(role, "manage_tasks"))
     return fail("Peran Anda tidak boleh mengubah checklist task.");
   const done = parsed.data.isDone === "true";
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("task_checklist_items")
     .update({
       is_done: done,
@@ -321,10 +326,163 @@ export async function toggleChecklistItemAction(
       updated_at: new Date().toISOString(),
     })
     .eq("id", parsed.data.checklistItemId)
-    .eq("task_id", parsed.data.taskId);
+    .eq("task_id", parsed.data.taskId)
+    .select("id");
   if (error) return fail(dbErrorMessage(error, "Gagal mengubah checklist"));
+  if (!data || data.length === 0)
+    return fail("Tidak ada perubahan — Anda tidak berhak atau item tidak ditemukan.");
   revalidateProduction();
   return ok(done ? "Item ditandai selesai." : "Item dibuka lagi.", { taskId: parsed.data.taskId });
+}
+
+/** Ubah task (judul, deskripsi, penanggung jawab, tenggat, prioritas) — Batch S-4 (S-4). */
+export async function updateTaskAction(
+  _prev: ProductionActionResult,
+  formData: FormData,
+): Promise<ProductionActionResult> {
+  const parsed = taskUpdateSchema.safeParse({
+    taskId: formData.get("taskId"),
+    workspaceId: formData.get("workspaceId"),
+    title: formData.get("title"),
+    description: formData.get("description") ?? "",
+    assigneeUserId: formData.get("assigneeUserId") ?? "",
+    dueAt: formData.get("dueAt") ?? "",
+    priority: formData.get("priority") ?? "medium",
+  });
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Data tidak valid.");
+  const { supabase, user } = await requireUser();
+  if (!supabase || !user)
+    return fail(supabase ? "Anda harus masuk dulu." : SUPABASE_NOT_CONFIGURED_ID);
+  const role = await requireRole(parsed.data.workspaceId, user.id);
+  if (!role || !can(role, "manage_tasks")) return fail("Peran Anda tidak boleh mengubah task.");
+  // Muat task saat ini (untuk jejak audit + memastikan task ada di workspace ini).
+  const { data: current, error: currentError } = await supabase
+    .from("tasks")
+    .select("id, title, description, assignee_user_id, due_at, priority")
+    .eq("id", parsed.data.taskId)
+    .eq("workspace_id", parsed.data.workspaceId)
+    .single();
+  if (currentError || !current) return fail("Task tidak ditemukan.");
+  // Peran limited hanya boleh menugaskan kepada diri sendiri; pengalihan ke orang
+  // lain diblokir, tetapi menyimpan task yang penanggung jawabnya orang lain tetap
+  // diizinkan (penanggung jawab tidak berubah).
+  if (
+    isLimited(role, "manage_tasks") &&
+    parsed.data.assigneeUserId &&
+    parsed.data.assigneeUserId !== user.id &&
+    parsed.data.assigneeUserId !== current.assignee_user_id
+  ) {
+    return fail("Anda hanya boleh menugaskan task kepada diri sendiri.");
+  }
+  // Konversi tenggat (wall-clock) ke UTC memakai zona workspace — JANGAN new Date()
+  // (zona server UTC menggeser 7 jam), mengikuti pola publishing.
+  let dueAtUtc: string | null = null;
+  if (parsed.data.dueAt) {
+    const { data: workspace } = await supabase
+      .from("workspaces")
+      .select("timezone")
+      .eq("id", parsed.data.workspaceId)
+      .single();
+    const timezone = workspace?.timezone ?? DEFAULT_TIMEZONE;
+    dueAtUtc = zonedWallClockToUtcIso(parsed.data.dueAt, timezone);
+    if (!dueAtUtc) return fail("Tanggal/waktu tidak valid.");
+  }
+  const after = {
+    title: parsed.data.title,
+    description: parsed.data.description ?? "",
+    assignee_user_id: parsed.data.assigneeUserId ?? null,
+    due_at: dueAtUtc,
+    priority: parsed.data.priority,
+  };
+  const { data, error } = await supabase
+    .from("tasks")
+    .update(after)
+    .eq("id", parsed.data.taskId)
+    .eq("workspace_id", parsed.data.workspaceId)
+    .select("id");
+  if (error) return fail(dbErrorMessage(error, "Gagal mengubah task"));
+  if (!data || data.length === 0)
+    return fail("Tidak ada perubahan — Anda tidak berhak atau item tidak ditemukan.");
+  // Jejak audit best-effort: gagal log tidak boleh menggagalkan aksi utama.
+  await supabase.from("activity_logs").insert({
+    workspace_id: parsed.data.workspaceId,
+    actor_user_id: user.id,
+    entity_type: "task",
+    entity_id: parsed.data.taskId,
+    action: "task_updated",
+    before_snapshot: {
+      title: current.title,
+      description: current.description,
+      assignee_user_id: current.assignee_user_id,
+      due_at: current.due_at,
+      priority: current.priority,
+    },
+    after_snapshot: after,
+    metadata: {},
+  });
+  revalidateProduction();
+  return ok("Task diubah.", { taskId: parsed.data.taskId });
+}
+
+/** Ubah judul item checklist — Batch S-4 (S-4). */
+export async function updateChecklistItemAction(
+  _prev: ProductionActionResult,
+  formData: FormData,
+): Promise<ProductionActionResult> {
+  const parsed = taskChecklistUpdateSchema.safeParse({
+    checklistItemId: formData.get("checklistItemId"),
+    taskId: formData.get("taskId"),
+    workspaceId: formData.get("workspaceId"),
+    title: formData.get("title"),
+  });
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Data tidak valid.");
+  const { supabase, user } = await requireUser();
+  if (!supabase || !user)
+    return fail(supabase ? "Anda harus masuk dulu." : SUPABASE_NOT_CONFIGURED_ID);
+  const role = await requireRole(parsed.data.workspaceId, user.id);
+  if (!role || !can(role, "manage_tasks"))
+    return fail("Peran Anda tidak boleh mengubah item checklist.");
+  const { data, error } = await supabase
+    .from("task_checklist_items")
+    .update({ title: parsed.data.title })
+    .eq("id", parsed.data.checklistItemId)
+    .eq("task_id", parsed.data.taskId)
+    .select("id");
+  if (error) return fail(dbErrorMessage(error, "Gagal mengubah item checklist"));
+  if (!data || data.length === 0)
+    return fail("Tidak ada perubahan — Anda tidak berhak atau item tidak ditemukan.");
+  revalidateProduction();
+  return ok("Item checklist diubah.", { taskId: parsed.data.taskId });
+}
+
+/** Hapus item checklist — Batch S-4 (S-4). */
+export async function deleteChecklistItemAction(
+  _prev: ProductionActionResult,
+  formData: FormData,
+): Promise<ProductionActionResult> {
+  const parsed = taskChecklistDeleteSchema.safeParse({
+    checklistItemId: formData.get("checklistItemId"),
+    taskId: formData.get("taskId"),
+    workspaceId: formData.get("workspaceId"),
+  });
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Data tidak valid.");
+  const { supabase, user } = await requireUser();
+  if (!supabase || !user)
+    return fail(supabase ? "Anda harus masuk dulu." : SUPABASE_NOT_CONFIGURED_ID);
+  const role = await requireRole(parsed.data.workspaceId, user.id);
+  if (!role || !can(role, "manage_tasks"))
+    return fail("Peran Anda tidak boleh menghapus item checklist.");
+  const { data, error } = await supabase
+    .from("task_checklist_items")
+    .delete()
+    .eq("id", parsed.data.checklistItemId)
+    .eq("task_id", parsed.data.taskId)
+    .select("id");
+  if (error) return fail(dbErrorMessage(error, "Gagal menghapus item checklist"));
+  if (!data || data.length === 0)
+    return fail("Tidak ada perubahan — Anda tidak berhak atau item tidak ditemukan.");
+  revalidateProduction();
+  return ok("Item checklist dihapus.", { taskId: parsed.data.taskId });
 }
 
 // ============================================================================
@@ -564,6 +722,9 @@ export async function updateBriefAction(
   if (!item) return fail("Content item tidak ditemukan.");
   if (!role || !canEditSpecificContent(role, item.owner_user_id === user.id))
     return fail("Peran Anda tidak boleh mengedit konten ini.");
+  const baseVersionRaw = formData.get("baseVersion");
+  const baseVersion =
+    baseVersionRaw === null || baseVersionRaw === "" ? null : Number(baseVersionRaw);
   const { data, error } = await supabase.rpc("update_content_item_with_version", {
     p_content_item_id: parsed.data.contentItemId,
     p_title: item.title,
@@ -581,6 +742,7 @@ export async function updateBriefAction(
     p_creative_notes: latest?.creative_notes ?? null,
     p_brief_snapshot: parsed.data.briefSnapshot,
     p_change_summary: parsed.data.changeSummary,
+    p_base_version: baseVersion,
   });
   if (error) return fail(dbErrorMessage(error, "Gagal menyimpan brief"));
   const result = data as { ok: boolean; message?: string; version_number?: number } | null;
@@ -610,6 +772,9 @@ export async function updateScriptAction(
   if (!item) return fail("Content item tidak ditemukan.");
   if (!role || !canEditSpecificContent(role, item.owner_user_id === user.id))
     return fail("Peran Anda tidak boleh mengedit konten ini.");
+  const baseVersionRaw = formData.get("baseVersion");
+  const baseVersion =
+    baseVersionRaw === null || baseVersionRaw === "" ? null : Number(baseVersionRaw);
   const { data, error } = await supabase.rpc("update_content_item_with_version", {
     p_content_item_id: contentItemId,
     p_title: item.title,
@@ -627,6 +792,7 @@ export async function updateScriptAction(
     p_creative_notes: String(formData.get("creativeNotes") ?? ""),
     p_brief_snapshot: latest?.brief_snapshot ?? {},
     p_change_summary: changeSummary,
+    p_base_version: baseVersion,
   });
   if (error) return fail(dbErrorMessage(error, "Gagal menyimpan script"));
   const result = data as { ok: boolean; message?: string; version_number?: number } | null;
@@ -680,8 +846,7 @@ export async function prepareAssetUploadAction(input: {
     // (batas 1 MB). Pesan ini jujur: konfigurasi server yang kurang.
     return {
       ok: false,
-      message:
-        "Unggah aset belum bisa dipakai: kunci service-role belum dikonfigurasi di server.",
+      message: "Unggah aset belum bisa dipakai: kunci service-role belum dikonfigurasi di server.",
     };
   }
   const assetId = randomUUID();
@@ -745,8 +910,7 @@ export async function confirmAssetUploadAction(input: {
   if (!supabase || !user)
     return fail(supabase ? "Anda harus masuk dulu." : SUPABASE_NOT_CONFIGURED_ID);
   const role = await requireRole(parsed.data.workspaceId, user.id);
-  if (!role || !can(role, "upload_assets"))
-    return fail("Peran Anda tidak boleh mengunggah aset.");
+  if (!role || !can(role, "upload_assets")) return fail("Peran Anda tidak boleh mengunggah aset.");
   const { data: asset } = await supabase
     .from("assets")
     .select("id, workspace_id, object_key, uploaded_by, processing_status")
@@ -909,7 +1073,9 @@ export async function prepareAssetVersionUploadAction(
     .single();
   if (assetError || !asset) return fail("Aset tidak ditemukan.");
   if (asset.processing_status !== "ready") {
-    return fail("Versi baru hanya bisa diunggah untuk aset yang sudah siap. Bila gagal, unggah ulang asetnya.");
+    return fail(
+      "Versi baru hanya bisa diunggah untuk aset yang sudah siap. Bila gagal, unggah ulang asetnya.",
+    );
   }
   const { data: latest, error: latestError } = await supabase
     .from("asset_versions")
@@ -972,7 +1138,9 @@ export async function confirmAssetVersionUploadAction(
     workspaceId + "/" + assetId + "/v" + String(versionNumber) + "-" + sanitizeFileName(fileName);
   const admin = getSupabaseAdminClient();
   if (!admin) {
-    return fail("Konfirmasi unggahan belum bisa dipakai: kunci service-role belum dikonfigurasi di server.");
+    return fail(
+      "Konfirmasi unggahan belum bisa dipakai: kunci service-role belum dikonfigurasi di server.",
+    );
   }
   const { data: downloaded, error: downloadError } = await admin.storage
     .from(ASSET_BUCKET)
@@ -1107,7 +1275,12 @@ export async function sweepStaleAssetUploadsAction(
     message:
       sweptCount === 0
         ? "Tidak ada unggahan lama yang perlu dibersihkan."
-        : "Berhasil membersihkan " + String(sweptCount) + " unggahan lama" + (storageFailed > 0 ? " (" + String(storageFailed) + " file belum terhapus dari penyimpanan)." : "."),
+        : "Berhasil membersihkan " +
+          String(sweptCount) +
+          " unggahan lama" +
+          (storageFailed > 0
+            ? " (" + String(storageFailed) + " file belum terhapus dari penyimpanan)."
+            : "."),
     sweptCount,
     storageRemoved,
     storageFailed,
@@ -1160,6 +1333,14 @@ export async function attachAssetAction(
   if (!item) return fail("Content item tidak ditemukan.");
   if (!role || !canEditSpecificContent(role, item.owner_user_id === user.id))
     return fail("Peran Anda tidak boleh melampirkan aset ke konten ini.");
+  const { data: asset } = await supabase
+    .from("assets")
+    .select("processing_status")
+    .eq("id", parsed.data.assetId)
+    .single();
+  if (!asset) return fail("Aset tidak ditemukan.");
+  if (asset.processing_status !== "ready")
+    return fail("Aset belum siap dilampirkan (status: " + asset.processing_status + ").");
   const { error } = await supabase.from("content_assets").insert({
     content_item_id: parsed.data.contentItemId,
     asset_id: parsed.data.assetId,
@@ -1235,7 +1416,9 @@ export async function deleteAssetAction(
       .from(ASSET_BUCKET)
       .remove([asset.object_key as string]);
     if (removeError && !/not found/i.test(removeError.message)) {
-      return fail(`Gagal menghapus file aset dari penyimpanan: ${removeError.message}. Aset belum dihapus; coba lagi.`);
+      return fail(
+        `Gagal menghapus file aset dari penyimpanan: ${removeError.message}. Aset belum dihapus; coba lagi.`,
+      );
     }
   }
   const { error } = await supabase.from("assets").delete().eq("id", parsed.data.assetId);
@@ -1302,7 +1485,7 @@ export async function updateCommentAction(
     return fail(supabase ? "Anda harus masuk dulu." : SUPABASE_NOT_CONFIGURED_ID);
   const role = await requireRole(parsed.data.workspaceId, user.id);
   if (!role) return fail("Anda bukan anggota workspace ini.");
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("comments")
     .update({
       body: parsed.data.body,
@@ -1310,8 +1493,11 @@ export async function updateCommentAction(
       updated_at: new Date().toISOString(),
     })
     .eq("id", parsed.data.commentId)
-    .eq("workspace_id", parsed.data.workspaceId);
+    .eq("workspace_id", parsed.data.workspaceId)
+    .select("id");
   if (error) return fail(dbErrorMessage(error, "Gagal mengubah komentar"));
+  if (!data || data.length === 0)
+    return fail("Tidak ada perubahan — Anda tidak berhak atau item tidak ditemukan.");
   revalidateProduction();
   return ok("Komentar diubah.", { commentId: parsed.data.commentId });
 }
@@ -1331,7 +1517,7 @@ export async function deleteCommentAction(
   const role = await requireRole(parsed.data.workspaceId, user.id);
   if (!role) return fail("Anda bukan anggota workspace ini.");
   // Soft-delete (ADR-0009 §5): isi tampil sebagai "Komentar ini dihapus".
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("comments")
     .update({
       deleted_at: new Date().toISOString(),
@@ -1339,8 +1525,11 @@ export async function deleteCommentAction(
       updated_at: new Date().toISOString(),
     })
     .eq("id", parsed.data.commentId)
-    .eq("workspace_id", parsed.data.workspaceId);
+    .eq("workspace_id", parsed.data.workspaceId)
+    .select("id");
   if (error) return fail(dbErrorMessage(error, "Gagal menghapus komentar"));
+  if (!data || data.length === 0)
+    return fail("Tidak ada perubahan — Anda tidak berhak atau item tidak ditemukan.");
   revalidateProduction();
   return ok("Komentar dihapus.", { commentId: parsed.data.commentId });
 }

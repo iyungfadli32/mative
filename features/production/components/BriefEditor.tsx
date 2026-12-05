@@ -71,6 +71,7 @@ export function BriefEditor({
   templateName,
   initial,
   canEdit,
+  baseVersion,
 }: {
   workspaceId: string;
   contentItemId: string;
@@ -78,6 +79,7 @@ export function BriefEditor({
   templateName: string;
   initial: BriefSnapshot;
   canEdit: boolean;
+  baseVersion: number;
 }) {
   const draftKey = `mative-brief-draft:${contentItemId}`;
   // Nilai awal dari versi tersimpan (dihitung tiap render — murah, sedikit field).
@@ -153,6 +155,7 @@ export function BriefEditor({
     <form action={formAction} className="flex flex-col gap-3">
       <input type="hidden" name="workspaceId" value={workspaceId} />
       <input type="hidden" name="contentItemId" value={contentItemId} />
+      <input type="hidden" name="baseVersion" value={baseVersion} />
       <input type="hidden" name="briefSnapshot" value={JSON.stringify(snapshot)} />
       <p className="text-sm text-[var(--mt-text-muted)]">Template: {templateName}</p>
       {draftNotice ? (

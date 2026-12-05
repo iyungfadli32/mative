@@ -7,10 +7,16 @@ import { Button } from "@/components/ui/Button";
 import { listCampaigns, listContentItems, listWorkspaceMembers } from "@/features/planning/queries";
 import { EMPTY_FILTERS } from "@/features/planning/search";
 import { PLANNING_TABLES_UNAVAILABLE_ID } from "@/features/planning/context";
-import { countUnreadNotifications, listMyNotifications, listMyTasks, listTasks } from "@/features/production/queries";
+import {
+  countUnreadNotifications,
+  listMyNotifications,
+  listMyTasks,
+  listTasks,
+} from "@/features/production/queries";
 import { TaskForm } from "@/features/production/components/TaskForm";
 import { TaskStatusForm } from "@/features/production/components/TaskStatusForm";
 import { TaskChecklist } from "@/features/production/components/TaskChecklist";
+import { TaskEditForm } from "@/features/production/components/TaskEditForm";
 import { TASK_PRIORITY_LABELS, TASK_STATUS_LABELS } from "@/features/production/constants";
 import { markNotificationReadAction } from "@/features/production/actions";
 import { NOTIFICATION_TYPE_LABELS } from "@/features/production/constants";
@@ -30,7 +36,20 @@ export default async function TugasPage({
   const sp = await searchParams;
   const workspaceParam = typeof sp.workspace === "string" ? sp.workspace : undefined;
   const tab = sp.tab === "team" ? "team" : "my";
-  const notificationPage = Math.max(1, Number.parseInt(typeof sp.notif === "string" ? sp.notif : "1", 10) || 1);
+  // Batch S-4 (S-5): filter/paginasi task di server — status, q (cari judul), halaman.
+  const statusParam =
+    typeof sp.status === "string" && sp.status in TASK_STATUS_LABELS
+      ? (sp.status as keyof typeof TASK_STATUS_LABELS)
+      : undefined;
+  const qParam = typeof sp.q === "string" ? sp.q : undefined;
+  const taskPage = Math.max(
+    1,
+    Number.parseInt(typeof sp.halaman === "string" ? sp.halaman : "1", 10) || 1,
+  );
+  const notificationPage = Math.max(
+    1,
+    Number.parseInt(typeof sp.notif === "string" ? sp.notif : "1", 10) || 1,
+  );
   return (
     <PlanningShell
       requestedWorkspaceId={workspaceParam}
@@ -43,6 +62,9 @@ export default async function TugasPage({
           role={ctx.role as WorkspaceRole}
           userId={ctx.userId}
           tab={tab}
+          status={statusParam}
+          q={qParam}
+          taskPage={taskPage}
 
           notificationPage={notificationPage}
         />
@@ -52,6 +74,7 @@ export default async function TugasPage({
 }
 
 const NOTIFICATION_PAGE_SIZE = 20;
+const TASK_PAGE_SIZE = 50;
 
 async function TugasContent({
   workspaceId,
@@ -59,19 +82,33 @@ async function TugasContent({
   userId,
   tab,
   notificationPage,
+  status,
+  q,
+  taskPage,
 }: {
   workspaceId: string;
   role: WorkspaceRole;
   userId: string;
   tab: "my" | "team";
   notificationPage: number;
+  status?: keyof typeof TASK_STATUS_LABELS;
+  q?: string;
+  taskPage: number;
 }) {
   const supabase = await getSupabaseServerClient();
   if (!supabase) return <p className="text-sm">Supabase belum dikonfigurasi.</p>;
   const canManage = can(role, "manage_tasks");
+  // Batch S-4 (S-5): paginasi + filter task di server (50 per halaman).
+  const taskOffset = (taskPage - 1) * TASK_PAGE_SIZE;
+  const taskOpts = {
+    limit: TASK_PAGE_SIZE,
+    offset: taskOffset,
+    status,
+    search: q,
+  };
   const [mine, team, notifications, unreadTotal, contents, campaigns] = await Promise.all([
-    listMyTasks(supabase, workspaceId, userId),
-    listTasks(supabase, workspaceId),
+    listMyTasks(supabase, workspaceId, userId, taskOpts),
+    listTasks(supabase, workspaceId, taskOpts),
     listMyNotifications(supabase, userId, {
       limit: NOTIFICATION_PAGE_SIZE + 1,
       offset: (notificationPage - 1) * NOTIFICATION_PAGE_SIZE,
@@ -83,6 +120,22 @@ async function TugasContent({
   const unavailable = mine.unavailable || team.unavailable;
   const members = await listWorkspaceMembers(supabase, workspaceId);
   const shown = tab === "my" ? mine.data : team.data;
+  const mineTotal = mine.total ?? mine.data.length;
+  const teamTotal = team.total ?? team.data.length;
+  const shownTotal = tab === "my" ? mineTotal : teamTotal;
+  const taskFrom = shownTotal === 0 ? 0 : taskOffset + 1;
+  const taskTo = Math.min(taskOffset + shown.length, shownTotal);
+  const taskTotalPages = Math.max(1, Math.ceil(shownTotal / TASK_PAGE_SIZE));
+  const taskPageHref = (targetPage: number) => {
+    const params = new URLSearchParams();
+    params.set("workspace", workspaceId);
+    params.set("tab", tab);
+    if (status) params.set("status", status);
+    if (q) params.set("q", q);
+    params.set("halaman", String(targetPage));
+    if (notificationPage > 1) params.set("notif", String(notificationPage));
+    return `/tugas?${params.toString()}`;
+  };
   const hasNextNotificationPage = notifications.data.length > NOTIFICATION_PAGE_SIZE;
   const pageNotifications = hasNextNotificationPage
     ? notifications.data.slice(0, NOTIFICATION_PAGE_SIZE)
@@ -109,7 +162,7 @@ async function TugasContent({
           aria-selected={tab === "my"}
           className={`rounded-full px-4 py-2 text-sm font-medium ${tab === "my" ? "bg-[var(--mt-teal-700)] text-white" : "border border-[var(--mt-border)]"}`}
         >
-          Tugas Saya ({mine.data.length})
+          Tugas Saya ({mineTotal})
         </Link>
         <Link
           href={`/tugas?workspace=${workspaceId}&tab=team`}
@@ -117,7 +170,7 @@ async function TugasContent({
           aria-selected={tab === "team"}
           className={`rounded-full px-4 py-2 text-sm font-medium ${tab === "team" ? "bg-[var(--mt-teal-700)] text-white" : "border border-[var(--mt-border)]"}`}
         >
-          Semua Task ({team.data.length})
+          Semua Task ({teamTotal})
         </Link>
       </div>
 
@@ -142,8 +195,49 @@ async function TugasContent({
 
       <section>
         <h2 className="font-semibold">
-          {tab === "my" ? "Tugas Saya" : "Semua Task"} ({shown.length})
+          {tab === "my" ? "Tugas Saya" : "Semua Task"} ({shownTotal})
         </h2>
+        <form
+          method="get"
+          className="mt-3 flex flex-wrap items-end gap-3 rounded-2xl border border-[var(--mt-border)] bg-[var(--mt-surface)] p-4"
+        >
+          <input type="hidden" name="workspace" value={workspaceId} />
+          <input type="hidden" name="tab" value={tab} />
+          <label className="flex flex-col gap-1 text-sm">
+            Cari judul task
+            <input
+              type="search"
+              name="q"
+              defaultValue={q ?? ""}
+              placeholder="Cari judul task…"
+              className="rounded-md border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 py-2 text-sm"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            Status
+            <select
+              name="status"
+              defaultValue={status ?? ""}
+              className="rounded-md border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 py-2 text-sm"
+            >
+              <option value="">Semua status</option>
+              {Object.entries(TASK_STATUS_LABELS).map(([value, meta]) => (
+                <option key={value} value={value}>
+                  {meta.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="submit"
+            className="rounded-md border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 py-2 text-sm font-semibold"
+          >
+            Terapkan filter
+          </button>
+        </form>
+        <p role="status" className="mt-3 text-sm text-[var(--mt-text-muted)]">
+          Menampilkan {taskFrom}–{taskTo} dari {shownTotal} task
+        </p>
         {shown.length === 0 && !unavailable ? (
           <div className="mt-3">
             <EmptyState
@@ -230,12 +324,39 @@ async function TugasContent({
                         />
                       </div>
                     </details>
+                    <TaskEditForm
+                      task={task}
+                      workspaceId={workspaceId}
+                      members={members}
+                      canEdit={canEditTask}
+                    />
                   </div>
                 </li>
               );
             })}
           </ul>
         )}
+        <div className="mt-4 flex items-center gap-2 text-sm">
+          {taskPage > 1 ? (
+            <Link
+              href={taskPageHref(taskPage - 1)}
+              className="rounded-md border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 py-2 font-semibold"
+            >
+              ← Sebelumnya
+            </Link>
+          ) : null}
+          <span>
+            Halaman {taskPage} dari {taskTotalPages}
+          </span>
+          {taskPage < taskTotalPages ? (
+            <Link
+              href={taskPageHref(taskPage + 1)}
+              className="rounded-md border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 py-2 font-semibold"
+            >
+              Berikutnya →
+            </Link>
+          ) : null}
+        </div>
       </section>
 
       <section className="rounded-2xl border border-[var(--mt-border)] bg-[var(--mt-surface)] p-4">

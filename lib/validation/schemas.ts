@@ -577,6 +577,29 @@ export const taskChecklistToggleSchema = z.object({
   isDone: z.enum(["true", "false"]),
 });
 
+export const taskUpdateSchema = z.object({
+  taskId: z.string().uuid("task_id tidak valid."),
+  workspaceId: z.string().uuid("workspace_id tidak valid."),
+  title: z.string().trim().min(2, "Judul task minimal 2 karakter.").max(200),
+  description: z.string().trim().max(2000).optional().default(""),
+  assigneeUserId: optionalUuid,
+  dueAt: optionalDatetime,
+  priority: z.enum(TASK_PRIORITIES),
+});
+
+export const taskChecklistUpdateSchema = z.object({
+  checklistItemId: z.string().uuid("checklist_item_id tidak valid."),
+  taskId: z.string().uuid("task_id tidak valid."),
+  workspaceId: z.string().uuid("workspace_id tidak valid."),
+  title: z.string().trim().min(1, "Judul item checklist wajib diisi.").max(200),
+});
+
+export const taskChecklistDeleteSchema = z.object({
+  checklistItemId: z.string().uuid("checklist_item_id tidak valid."),
+  taskId: z.string().uuid("task_id tidak valid."),
+  workspaceId: z.string().uuid("workspace_id tidak valid."),
+});
+
 export const COMMENT_TARGET_TYPES = ["content_item", "campaign", "task"] as const;
 
 export const commentSchema = z.object({

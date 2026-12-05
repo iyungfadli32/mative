@@ -76,6 +76,11 @@ export default async function KontenDetailPage({
   const sp = await searchParams;
   const workspaceParam = typeof sp.workspace === "string" ? sp.workspace : undefined;
   const tabParam = typeof sp.tab === "string" ? sp.tab : "overview";
+  // Batch S-4 (S-5): batas komentar yang dimuat (default 200); "Muat lagi" menaikkannya.
+  const commentLimit = Math.max(
+    1,
+    Number.parseInt(typeof sp.komentar === "string" ? sp.komentar : "200", 10) || 200,
+  );
   const tab: EditorTab = (EDITOR_TABS as readonly string[]).includes(tabParam)
     ? (tabParam as EditorTab)
     : "overview";
@@ -93,6 +98,7 @@ export default async function KontenDetailPage({
           role={ctx.role as WorkspaceRole}
           userId={ctx.userId}
           tab={tab}
+          commentLimit={commentLimit}
         />
       )}
     </PlanningShell>
@@ -106,6 +112,7 @@ async function KontenDetailContent({
   role,
   userId,
   tab,
+  commentLimit,
 }: {
   contentItemId: string;
   workspaceId: string;
@@ -113,6 +120,7 @@ async function KontenDetailContent({
   role: WorkspaceRole;
   userId: string;
   tab: EditorTab;
+  commentLimit: number;
 }) {
   const supabase = await getSupabaseServerClient();
   if (!supabase) return <p className="text-sm">Supabase belum dikonfigurasi.</p>;
@@ -268,6 +276,7 @@ async function KontenDetailContent({
             workspaceId={workspaceId}
             role={role}
             userId={userId}
+            commentLimit={commentLimit}
           />
         </Suspense>
       ) : null}
@@ -495,6 +504,7 @@ async function BriefTab({
           templateFields={template.data.schema_json.fields}
           templateName={template.data.name}
           initial={initial}
+          baseVersion={latestVersion?.version_number ?? 0}
           canEdit={canEdit}
         />
       </div>
@@ -531,6 +541,7 @@ async function ScriptTab({
             creativeNotes: latestVersion?.creative_notes ?? null,
           }}
           canEdit={canEdit}
+          baseVersion={latestVersion?.version_number ?? 0}
         />
       </div>
     </section>
@@ -904,16 +915,18 @@ async function CommentsTab({
   workspaceId,
   role,
   userId,
+  commentLimit,
 }: {
   contentItemId: string;
   workspaceId: string;
   role: WorkspaceRole;
   userId: string;
+  commentLimit: number;
 }) {
   const supabase = await getSupabaseServerClient();
   if (!supabase) return <p className="text-sm">Supabase belum dikonfigurasi.</p>;
   const [comments, members] = await Promise.all([
-    listComments(supabase, "content_item", contentItemId),
+    listComments(supabase, "content_item", contentItemId, { limit: commentLimit }),
     listWorkspaceMembers(supabase, workspaceId),
   ]);
   // viewer_client tidak masuk halaman ini (editor internal); komentar klien
@@ -921,7 +934,7 @@ async function CommentsTab({
   const canComment = role !== "viewer_client" && can(role, "comment");
   return (
     <section className="rounded-2xl border border-[var(--mt-border)] bg-[var(--mt-surface)] p-4">
-      <h2 className="font-semibold">Komentar ({comments.data.length})</h2>
+      <h2 className="font-semibold">Komentar ({comments.total ?? comments.data.length})</h2>
       <p className="mt-1 text-sm text-[var(--mt-text-muted)]">
         Thread komentar konten ini. Sebut anggota lewat pemilih — yang disebut mendapat notifikasi.
       </p>
@@ -936,6 +949,16 @@ async function CommentsTab({
           userId={userId}
         />
       </div>
+      {comments.truncated ? (
+        <div className="mt-3">
+          <Link
+            href={`/konten/${contentItemId}?workspace=${workspaceId}&tab=comments&komentar=${commentLimit + 200}`}
+            className="rounded-md border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 py-2 text-sm font-semibold"
+          >
+            Muat lagi
+          </Link>
+        </div>
+      ) : null}
     </section>
   );
 }

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { PlanningShell } from "@/features/planning/components/PlanningShell";
 import { EmptyState } from "@/components/ui/States";
@@ -26,20 +27,50 @@ export default async function PustakaPage({
 }) {
   const sp = await searchParams;
   const workspaceParam = typeof sp.workspace === "string" ? sp.workspace : undefined;
+  // Batch S-4 (S-5): filter/paginasi server — q (cari nama), jenis, status, halaman.
+  const q = typeof sp.q === "string" ? sp.q : undefined;
+  const jenis = typeof sp.jenis === "string" ? sp.jenis : undefined;
+  const status = typeof sp.status === "string" ? sp.status : undefined;
+  const halamanRaw = typeof sp.halaman === "string" ? Number.parseInt(sp.halaman, 10) : NaN;
+  const halaman = Number.isFinite(halamanRaw) && halamanRaw > 0 ? halamanRaw : 1;
   return (
     <PlanningShell
       requestedWorkspaceId={workspaceParam}
-      title="Pustaka Aset"
+      title="Pustaka"
       description="Aset privat workspace: gambar, video, dan PDF untuk dipakai di konten."
     >
       {(ctx) => (
-        <PustakaContent workspaceId={ctx.workspace.workspaceId} role={ctx.role as WorkspaceRole} />
+        <PustakaContent
+          workspaceId={ctx.workspace.workspaceId}
+          role={ctx.role as WorkspaceRole}
+          workspaceParam={workspaceParam}
+          q={q}
+          jenis={jenis}
+          status={status}
+          halaman={halaman}
+        />
       )}
     </PlanningShell>
   );
 }
 
-async function PustakaContent({ workspaceId, role }: { workspaceId: string; role: WorkspaceRole }) {
+async function PustakaContent({
+  workspaceId,
+  role,
+  workspaceParam,
+  q,
+  jenis,
+  status,
+  halaman,
+}: {
+  workspaceId: string;
+  role: WorkspaceRole;
+  workspaceParam?: string;
+  q?: string;
+  jenis?: string;
+  status?: string;
+  halaman?: number;
+}) {
   const supabase = await getSupabaseServerClient();
   if (!supabase) return <p className="text-sm">Supabase belum dikonfigurasi.</p>;
   // Perbaikan (c) T-1: penyapu berkala -- setiap kali Pustaka dibuka,
@@ -53,7 +84,30 @@ async function PustakaContent({ workspaceId, role }: { workspaceId: string; role
   }
   const canUpload = can(role, "upload_assets");
   const canDelete = ["owner", "admin", "manager"].includes(role);
-  const assets = await listAssets(supabase, workspaceId);
+  // Batch S-4 (S-5): paginasi server (50 per halaman) + filter pencarian/jenis/status.
+  const page = Math.max(1, halaman ?? 1);
+  const limit = 50;
+  const offset = (page - 1) * limit;
+  const assets = await listAssets(supabase, workspaceId, {
+    limit,
+    offset,
+    search: q,
+    kind: jenis,
+    status,
+  });
+  const total = assets.total ?? assets.data.length;
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const from = total === 0 ? 0 : offset + 1;
+  const to = Math.min(offset + assets.data.length, total);
+  const pageHref = (targetPage: number) => {
+    const params = new URLSearchParams();
+    if (workspaceParam) params.set("workspace", workspaceParam);
+    if (q) params.set("q", q);
+    if (jenis) params.set("jenis", jenis);
+    if (status) params.set("status", status);
+    params.set("halaman", String(targetPage));
+    return `/pustaka?${params.toString()}`;
+  };
   const versionsByAsset = await listAssetVersionsByAssetIds(
     supabase,
     assets.data.map((asset) => asset.id),
@@ -93,16 +147,58 @@ async function PustakaContent({ workspaceId, role }: { workspaceId: string; role
       )}
 
       <section>
-        <h2 className="font-semibold">Aset ({assets.data.length})</h2>
-        {assets.truncated ? (
-          <div
-            role="status"
-            className="rounded-2xl border border-[var(--mt-amber-500)] bg-[var(--mt-surface)] p-4 text-sm"
+        <h2 className="font-semibold">Aset ({total})</h2>
+        <form
+          method="get"
+          className="mt-3 flex flex-wrap items-end gap-3 rounded-2xl border border-[var(--mt-border)] bg-[var(--mt-surface)] p-4"
+        >
+          {workspaceParam ? <input type="hidden" name="workspace" value={workspaceParam} /> : null}
+          <label className="flex flex-col gap-1 text-sm">
+            Cari nama aset
+            <input
+              type="search"
+              name="q"
+              defaultValue={q ?? ""}
+              placeholder="Cari nama file…"
+              className="rounded-md border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 py-2 text-sm"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            Jenis
+            <select
+              name="jenis"
+              defaultValue={jenis ?? ""}
+              className="rounded-md border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 py-2 text-sm"
+            >
+              <option value="">Semua jenis</option>
+              <option value="image">Gambar</option>
+              <option value="video">Video</option>
+              <option value="pdf">PDF</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            Status
+            <select
+              name="status"
+              defaultValue={status ?? ""}
+              className="rounded-md border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 py-2 text-sm"
+            >
+              <option value="">Semua status</option>
+              <option value="uploading">Mengunggah</option>
+              <option value="ready">Siap</option>
+              <option value="failed">Gagal</option>
+            </select>
+          </label>
+          <button
+            type="submit"
+            className="rounded-md border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 py-2 text-sm font-semibold"
           >
-            Menampilkan hingga 200 aset pertama dari {assets.total ?? assets.data.length} aset di
-            workspace ini. Persempit filter atau gunakan pencarian untuk melihat aset lainnya.
-          </div>
-        ) : null}
+            Terapkan filter
+          </button>
+        </form>
+        <p role="status" className="mt-3 text-sm text-[var(--mt-text-muted)]">
+          Menampilkan {from}–{to} dari {total} aset
+        </p>
         {assets.data.length === 0 && !assets.unavailable ? (
           <div className="mt-3">
             <EmptyState
@@ -127,6 +223,27 @@ async function PustakaContent({ workspaceId, role }: { workspaceId: string; role
             ))}
           </ul>
         )}
+        <div className="mt-4 flex items-center gap-2 text-sm">
+          {page > 1 ? (
+            <Link
+              href={pageHref(page - 1)}
+              className="rounded-md border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 py-2 font-semibold"
+            >
+              ← Sebelumnya
+            </Link>
+          ) : null}
+          {page < totalPages ? (
+            <Link
+              href={pageHref(page + 1)}
+              className="rounded-md border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 py-2 font-semibold"
+            >
+              Berikutnya →
+            </Link>
+          ) : null}
+          <span className="text-[var(--mt-text-muted)]">
+            Halaman {page} dari {totalPages}
+          </span>
+        </div>
       </section>
     </div>
   );

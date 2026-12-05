@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import {
   createCommentAction,
@@ -234,14 +234,57 @@ function CommentComposer({
     ok: false,
     message: "",
   } satisfies ProductionActionResult);
+
+  // Draf komentar (bonus S-3): simpan otomatis di localStorage agar teks
+  // tidak hilang bila halaman dimuat ulang; dibuang sesudah kirim berhasil.
+  const draftKey = `mative-comment-draft:${targetType}:${targetId}:${parentCommentId ?? "root"}`;
+  const [body, setBody] = useState("");
+  // Pulihkan draf SEKALI saat mount (baca localStorage hanya di client
+  // sesudah mount, agar tidak ada hydration mismatch).
+  const draftRestoredRef = useRef(false);
+  useEffect(() => {
+    if (draftRestoredRef.current) return;
+    draftRestoredRef.current = true;
+    try {
+      const saved = localStorage.getItem(draftKey);
+      // Pulihkan draf lewat microtask agar bukan setState sinkron di effect.
+      if (saved) queueMicrotask(() => setBody(saved));
+    } catch {
+      // abaikan (privat)
+    }
+  }, [draftKey]);
+  // Simpan draf tiap kali isi berubah (debounce 500 ms).
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        if (body) localStorage.setItem(draftKey, body);
+        else localStorage.removeItem(draftKey);
+      } catch {
+        // abaikan
+      }
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [body, draftKey]);
+
+  // S-3: Panggil onDone HANYA bila kirim berhasil. Bila gagal, composer
+  // tetap terbuka sehingga teks yang diketik + pesan galat tidak hilang.
+  // state dari useActionState bersifat stale di closure handler form, jadi
+  // keberhasilan dideteksi lewat effect saat state.ok berubah false→true.
+  const prevOkRef = useRef(false);
+  useEffect(() => {
+    if (state.ok && !prevOkRef.current) {
+      try {
+        localStorage.removeItem(draftKey);
+      } catch {
+        // abaikan
+      }
+      setBody("");
+      onDone?.();
+    }
+    prevOkRef.current = state.ok;
+  }, [state.ok, draftKey, onDone]);
   return (
-    <form
-      action={async (fd) => {
-        await formAction(fd);
-        onDone?.();
-      }}
-      className="flex flex-col gap-2"
-    >
+    <form action={formAction} className="flex flex-col gap-2">
       <input type="hidden" name="workspaceId" value={workspaceId} />
       <input type="hidden" name="targetType" value={targetType} />
       <input type="hidden" name="targetId" value={targetId} />
@@ -257,6 +300,8 @@ function CommentComposer({
         required
         maxLength={5000}
         placeholder={parentCommentId ? "Tulis balasan…" : "Tulis komentar…"}
+        value={body}
+        onChange={(e) => setBody(e.target.value)}
         className="rounded-[10px] border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 py-2 text-sm"
       />
       <MentionPicker members={members} selected={mentioned} onChange={setMentioned} />

@@ -20,6 +20,7 @@ import type {
   ContentAsset,
   Task,
   TaskChecklistItem,
+  TaskStatus,
   TaskWithRelations,
 } from "./types";
 
@@ -72,18 +73,45 @@ export async function memberNames(
 export async function listTasks(
   supabase: SupabaseClient,
   workspaceId: string,
+  opts?: {
+    limit?: number;
+    offset?: number;
+    status?: TaskStatus;
+    search?: string;
+    assigneeUserId?: string;
+  },
 ): Promise<QueryResult<TaskWithRelations[]>> {
-  const result = await runQuery<Task[]>(
-    supabase
+  // Batch S-4 (S-5): daftar task bisa dipaginasi + difilter status/pencarian;
+  // batas kaku 200 diganti limit/offset (default tetap 200 supaya pemanggil
+  // lama tidak berubah perilakunya).
+  const limit = opts?.limit ?? 200;
+  const offset = opts?.offset ?? 0;
+  const search = opts?.search?.trim() ? opts.search.trim() : undefined;
+  let total = 0;
+  try {
+    let countQuery = supabase
       .from("tasks")
-      .select("*")
-      .eq("workspace_id", workspaceId)
+      .select("id", { count: "exact", head: true })
+      .eq("workspace_id", workspaceId);
+    if (opts?.status) countQuery = countQuery.eq("status", opts.status);
+    if (opts?.assigneeUserId) countQuery = countQuery.eq("assignee_user_id", opts.assigneeUserId);
+    if (search) countQuery = countQuery.ilike("title", `%${search}%`);
+    const { count } = await countQuery;
+    total = count ?? 0;
+  } catch {
+    total = 0;
+  }
+  let taskQuery = supabase.from("tasks").select("*").eq("workspace_id", workspaceId);
+  if (opts?.status) taskQuery = taskQuery.eq("status", opts.status);
+  if (opts?.assigneeUserId) taskQuery = taskQuery.eq("assignee_user_id", opts.assigneeUserId);
+  if (search) taskQuery = taskQuery.ilike("title", `%${search}%`);
+  const result = await runQuery<Task[]>(
+    taskQuery
       .order("due_at", { ascending: true, nullsFirst: false })
       .order("created_at", { ascending: false })
-      .limit(200),
+      .range(offset, offset + limit - 1),
     [],
   );
-  if (result.error || result.data.length === 0) return { ...result, data: result.data ?? [] };
   const names = await memberNames(supabase, workspaceId);
   const [checklists, parents] = await Promise.all([
     runQuery<TaskChecklistItem[]>(
@@ -139,22 +167,27 @@ export async function listTasks(
     })),
     error: null,
     unavailable: false,
+    total,
+    truncated: offset + result.data.length < total,
   };
 }
 
 /** Task milik saya (assignee = pemanggil) — tab "Tugas Saya". */
+// Batch S-4 (S-5): pembungkus tipis atas listTasks — filter penanggung jawab
+// diterapkan di server (bukan di klien) agar paginasi tab "my" konsisten
+// dengan tab "team" dan total/truncated ikut diteruskan.
 export async function listMyTasks(
   supabase: SupabaseClient,
   workspaceId: string,
   userId: string,
+  opts?: {
+    limit?: number;
+    offset?: number;
+    status?: TaskStatus;
+    search?: string;
+  },
 ): Promise<QueryResult<TaskWithRelations[]>> {
-  const all = await listTasks(supabase, workspaceId);
-  if (all.error) return all;
-  return {
-    data: all.data.filter((t) => t.assignee_user_id === userId),
-    error: null,
-    unavailable: false,
-  };
+  return listTasks(supabase, workspaceId, { ...opts, assigneeUserId: userId });
 }
 
 export async function getTaskDetail(
@@ -232,33 +265,56 @@ export async function getDefaultBriefTemplate(
 export async function listAssets(
   supabase: SupabaseClient,
   workspaceId: string,
+  opts?: {
+    limit?: number;
+    offset?: number;
+    search?: string;
+    kind?: string;
+    status?: string;
+  },
 ): Promise<QueryResult<Asset[]>> {
   // Batch 4 (T-5): hitung total agar halaman bisa memperingatkan bila
   // pengambilan 200 aset terpotong.
+  // Batch S-4 (S-5): aset bisa dipaginasi + difilter pencarian/jenis/status;
+  // batas kaku 200 diganti limit/offset (default tetap 200 supaya pemanggil
+  // lama tidak berubah perilakunya). Tabel assets tidak punya kolom `kind`
+  // maupun `name`: jenis dipetakan dari `mime_type` (image/% / video/% /
+  // application/pdf) dan pencarian memakai `original_filename`.
+  const limit = opts?.limit ?? 200;
+  const offset = opts?.offset ?? 0;
+  const search = opts?.search?.trim() ? opts.search.trim() : undefined;
+  // Jenis aset ("image" | "video" | "pdf") dipetakan ke pola mime_type.
+  const kindMimePattern =
+    opts?.kind === "image"
+      ? "image/%"
+      : opts?.kind === "video"
+        ? "video/%"
+        : opts?.kind === "pdf"
+          ? "application/pdf"
+          : undefined;
   let total = 0;
   try {
-    const { count } = await supabase
+    let countQuery = supabase
       .from("assets")
       .select("id", { count: "exact", head: true })
       .eq("workspace_id", workspaceId);
+    if (kindMimePattern) countQuery = countQuery.ilike("mime_type", kindMimePattern);
+    if (opts?.status) countQuery = countQuery.eq("processing_status", opts.status);
+    if (search) countQuery = countQuery.ilike("original_filename", `%${search}%`);
+    const { count } = await countQuery;
     total = count ?? 0;
   } catch {
     total = 0;
   }
+  let assetQuery = supabase.from("assets").select("*").eq("workspace_id", workspaceId);
+  if (kindMimePattern) assetQuery = assetQuery.ilike("mime_type", kindMimePattern);
+  if (opts?.status) assetQuery = assetQuery.eq("processing_status", opts.status);
+  if (search) assetQuery = assetQuery.ilike("original_filename", `%${search}%`);
   const result = await runQuery<Asset[]>(
-    supabase
-      .from("assets")
-      .select("*")
-      .eq("workspace_id", workspaceId)
-      .order("created_at", { ascending: false })
-      .limit(200),
+    assetQuery.order("created_at", { ascending: false }).range(offset, offset + limit - 1),
     [],
   );
-  return {
-    ...result,
-    total,
-    truncated: result.data.length >= 200 && total > result.data.length,
-  };
+  return { ...result, total, truncated: offset + result.data.length < total };
 }
 
 export async function listContentAssets(
@@ -300,7 +356,23 @@ export async function listComments(
   supabase: SupabaseClient,
   targetType: string,
   targetId: string,
+  opts?: { limit?: number; offset?: number },
 ): Promise<QueryResult<Comment[]>> {
+  // Batch S-4 (S-5): komentar bisa dipaginasi -- batas kaku 200 diganti
+  // limit/offset (default tetap 200 supaya pemanggil lama tidak berubah).
+  const limit = opts?.limit ?? 200;
+  const offset = opts?.offset ?? 0;
+  let total = 0;
+  try {
+    const { count } = await supabase
+      .from("comments")
+      .select("id", { count: "exact", head: true })
+      .eq("target_type", targetType)
+      .eq("target_id", targetId);
+    total = count ?? 0;
+  } catch {
+    total = 0;
+  }
   const result = await runQuery<Comment[]>(
     supabase
       .from("comments")
@@ -308,12 +380,13 @@ export async function listComments(
       .eq("target_type", targetType)
       .eq("target_id", targetId)
       .order("created_at", { ascending: true })
-      .limit(200),
+      .range(offset, offset + limit - 1),
     [],
   );
-  if (result.error || result.data.length === 0) return result;
+  const truncated = offset + result.data.length < total;
+  if (result.error || result.data.length === 0) return { ...result, total, truncated };
   const workspaceId = result.data[0]?.workspace_id;
-  if (!workspaceId) return result;
+  if (!workspaceId) return { ...result, total, truncated };
   const names = await memberNames(supabase, workspaceId);
   const mentions = await runQuery<
     Array<{ id: string; comment_id: string; mentioned_user_id: string }>
@@ -345,6 +418,8 @@ export async function listComments(
     })),
     error: null,
     unavailable: false,
+    total,
+    truncated,
   };
 }
 
@@ -360,9 +435,20 @@ export async function listMyNotifications(
   // Perbaikan (c) T-4: daftar notifikasi bisa dipaginasi -- batas kaku 50
   // diganti limit/offset (default tetap 50 dari awal supaya pemanggil lama
   // tidak berubah perilakunya).
+  // Batch S-4 (S-5): kembalikan total agar halaman bisa memaginasi.
   const limit = opts?.limit ?? 50;
   const offset = opts?.offset ?? 0;
-  return runQuery<AppNotification[]>(
+  let total = 0;
+  try {
+    const { count } = await supabase
+      .from("notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("recipient_user_id", userId);
+    total = count ?? 0;
+  } catch {
+    total = 0;
+  }
+  const result = await runQuery<AppNotification[]>(
     supabase
       .from("notifications")
       .select("*")
@@ -371,6 +457,11 @@ export async function listMyNotifications(
       .range(offset, offset + limit - 1),
     [],
   );
+  return {
+    ...result,
+    total,
+    truncated: offset + result.data.length < total,
+  };
 }
 
 export async function countUnreadNotifications(

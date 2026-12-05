@@ -22,7 +22,7 @@ function migrationFiles(): Array<{ name: string; sql: string }> {
 }
 
 describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
-  it("memiliki 38 migrasi berversi berurutan 0001—0038", () => {
+  it("memiliki 39 migrasi berversi berurutan 0001—0039", () => {
     const files = migrationFiles();
     expect(files.map((f) => f.name)).toEqual([
       "0001_profiles.sql",
@@ -63,6 +63,7 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       "0036_batch_s2_create_content_from_template.sql",
       "0037_batch_s2_pillar_brand_scope.sql",
       "0038_batch_s3_status_event_kind.sql",
+      "0039_batch_s4_version_lock.sql",
     ]);
   });
 
@@ -93,6 +94,7 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       // 0036 hanya mendefinisikan create_content_from_template() + grant (tanpa tabel/policy baru).
       // 0037 hanya mendefinisikan ulang validate_content_item_scope() (tanpa tabel/policy baru).
       // 0038 hanya menambah kolom kind + placement_id di content_status_events + mendefinisikan ulang change_placement_distribution() (tanpa tabel/policy baru).
+      // 0039 hanya mendefinisikan ulang update_content_item_with_version() (FOR UPDATE + pemeriksaan base_version, tanpa tabel/policy baru).
       if (
         name === "0008_planning_transactions.sql" ||
         name === "0010_production_transactions.sql" ||
@@ -114,7 +116,8 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
         name === "0035_batch_s2_reschedule_collision_window.sql" ||
         name === "0036_batch_s2_create_content_from_template.sql" ||
         name === "0037_batch_s2_pillar_brand_scope.sql" ||
-        name === "0038_batch_s3_status_event_kind.sql"
+        name === "0038_batch_s3_status_event_kind.sql" ||
+        name === "0039_batch_s4_version_lock.sql"
       ) {
         expect(sql, `${name} tidak boleh membuat tabel`).not.toMatch(/create table/i);
         expect(sql, `${name} harus berisi fungsi RPC`).toMatch(/create or replace function/i);
@@ -142,7 +145,8 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       if (
         name === "0015_notification_scope_placement.sql" ||
         name === "0019_brands_insert_scope_fix.sql" ||
-        name === "0023_ai_generations_select_policy_fix.sql"
+        name === "0023_ai_generations_select_policy_fix.sql" ||
+        name === "0039_batch_s4_version_lock.sql"
       )
         continue;
       expect(sql, `${name} harus revoke grant default`).toMatch(/revoke all on/i);
