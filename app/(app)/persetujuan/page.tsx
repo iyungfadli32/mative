@@ -159,6 +159,12 @@ async function PersetujuanContent({
       isStale:
         latestVersionByItem.has(request.target_id) &&
         latestVersionByItem.get(request.target_id) !== request.content_version_id,
+      canCancel:
+        (request.status === "in_review" || request.status === "reapproval_required") &&
+        (request.submitted_by === userId || ["owner", "admin", "manager"].includes(role)),
+      canRemind:
+        request.status === "in_review" &&
+        (request.submitted_by === userId || ["owner", "admin", "manager"].includes(role)),
     };
   });
 

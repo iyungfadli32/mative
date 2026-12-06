@@ -22,7 +22,7 @@ function migrationFiles(): Array<{ name: string; sql: string }> {
 }
 
 describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
-  it("memiliki 39 migrasi berversi berurutan 0001—0039", () => {
+  it("memiliki 40 migrasi berversi berurutan 0001—0040", () => {
     const files = migrationFiles();
     expect(files.map((f) => f.name)).toEqual([
       "0001_profiles.sql",
@@ -64,6 +64,7 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       "0037_batch_s2_pillar_brand_scope.sql",
       "0038_batch_s3_status_event_kind.sql",
       "0039_batch_s4_version_lock.sql",
+      "0040_batch_s5_approval_fixes.sql",
     ]);
   });
 

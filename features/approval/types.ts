@@ -10,6 +10,7 @@ export const APPROVAL_REQUEST_STATUSES = [
   "changes_requested",
   "rejected",
   "reapproval_required",
+  "cancelled",
 ] as const;
 export type ApprovalRequestStatus = (typeof APPROVAL_REQUEST_STATUSES)[number];
 
@@ -57,6 +58,7 @@ export type ApprovalRequest = {
   submitted_by: string;
   submitted_at: string;
   completed_at: string | null;
+  due_at: string | null;
   current_step_order: number;
   created_at: string;
   updated_at: string;
@@ -73,7 +75,7 @@ export type ApprovalDecision = {
 };
 
 export type ApprovalQueueTab =
-  "menunggu_saya" | "semua_tertunda" | "disetujui" | "minta_revisi" | "ditolak";
+  "menunggu_saya" | "semua_tertunda" | "disetujui" | "minta_revisi" | "ditolak" | "dibatalkan";
 
 /** Hasil RPC approval (jsonb {ok, code, message, ...} dari 0014). */
 export type ApprovalRpcResult = {

@@ -28,6 +28,8 @@ import {
   submitApprovalSchema,
   submitClientReviewSchema,
   updateApprovalSettingsSchema,
+  manageApprovalRequestSchema,
+  APPROVAL_CRITICAL_FIELDS,
 } from "@/lib/validation/schemas";
 import { getCallerRole, PLANNING_TABLES_UNAVAILABLE_ID } from "@/features/planning/context";
 import type { ApprovalRpcResult } from "./types";
@@ -221,6 +223,32 @@ export async function submitClientReviewAction(
 // membernya). Hanya owner/admin/manager.
 // ============================================================================
 
+// Jejak audit best-effort (Batch S-5 F-08): gagal log tidak boleh
+// menggagalkan aksi utama.
+async function logActivity(
+  supabase: NonNullable<Awaited<ReturnType<typeof requireUser>>["supabase"]>,
+  input: {
+    workspaceId: string;
+    actorUserId: string;
+    entityType: string;
+    entityId: string | null;
+    action: string;
+    before?: Record<string, unknown>;
+    after?: Record<string, unknown>;
+  },
+) {
+  await supabase.from("activity_logs").insert({
+    workspace_id: input.workspaceId,
+    actor_user_id: input.actorUserId,
+    entity_type: input.entityType,
+    entity_id: input.entityId,
+    action: input.action,
+    before_snapshot: input.before ?? null,
+    after_snapshot: input.after ?? null,
+    metadata: {},
+  });
+}
+
 export async function assignWorkflowStepAction(
   _prev: ApprovalActionResult,
   formData: FormData,
@@ -273,14 +301,49 @@ export async function assignWorkflowStepAction(
       }
     }
   }
+  // Batch S-5 (F-08): tolak perubahan step yang sedang dipakai request aktif,
+  // dan catat jejak audit (sebelum/sesudah + aktor).
+  const { data: step, error: stepError } = await supabase
+    .from("approval_steps")
+    .select("id, workflow_id, assignee_role, assignee_user_id")
+    .eq("id", parsed.data.stepId)
+    .single();
+  if (stepError || !step) return fail("Step approval tidak ditemukan.");
+  const { data: activeRequests, error: activeError } = await supabase
+    .from("approval_requests")
+    .select("id")
+    .eq("workflow_id", step.workflow_id)
+    .in("status", ["in_review", "reapproval_required"])
+    .limit(1);
+  if (activeError) return fail(dbErrorMessage(activeError, "Gagal memeriksa request aktif"));
+  if ((activeRequests ?? []).length > 0) {
+    return fail(
+      "Workflow ini sedang dipakai oleh request approval yang masih ditinjau. Selesaikan atau batalkan request tersebut sebelum mengubah step.",
+    );
+  }
   const { error } = await supabase
     .from("approval_steps")
     .update({
-      assignee_role: parsed.data.assigneeRole || null,
-      assignee_user_id: parsed.data.assigneeUserId || null,
+      assignee_role: parsed.data.assigneeRole,
+      assignee_user_id: parsed.data.assigneeUserId,
     })
     .eq("id", parsed.data.stepId);
   if (error) return fail(dbErrorMessage(error, "Gagal menyimpan penugasan step"));
+  await logActivity(supabase, {
+    workspaceId: parsed.data.workspaceId,
+    actorUserId: user.id,
+    entityType: "approval_step",
+    entityId: parsed.data.stepId,
+    action: "approval_step_assigned",
+    before: {
+      assignee_role: step.assignee_role,
+      assignee_user_id: step.assignee_user_id,
+    },
+    after: {
+      assignee_role: parsed.data.assigneeRole,
+      assignee_user_id: parsed.data.assigneeUserId,
+    },
+  });
   revalidateApproval();
   return ok("Penugasan step workflow disimpan.");
 }
@@ -299,15 +362,40 @@ export async function updateApprovalSettingsAction(
     clientReviewEnabled: formData.get("clientReviewEnabled") ?? "",
     clientCanComment: formData.get("clientCanComment") ?? "",
     allowSelfApproval: formData.get("allowSelfApproval") ?? "",
-    criticalFields: formData.get("criticalFields") ?? "",
+    criticalFields: formData.getAll("criticalFields").join(","),
   });
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Data tidak valid.");
+  // Batch S-5 (F-09): validasi server eksplisit di samping refine Zod.
+  if (parsed.data.criticalFields !== "") {
+    const fields = parsed.data.criticalFields
+      .split(",")
+      .map((field) => field.trim())
+      .filter(Boolean);
+    if (
+      fields.length === 0 ||
+      fields.some((field) => !(APPROVAL_CRITICAL_FIELDS as readonly string[]).includes(field))
+    ) {
+      return fail(
+        "Field kritis hanya boleh berisi: script, caption, cta, asset, channel, format, scheduled_time; daftar tidak boleh kosong.",
+      );
+    }
+  }
   const { supabase, user } = await requireUser();
   if (!supabase || !user)
     return fail(supabase ? "Anda harus masuk dulu." : SUPABASE_NOT_CONFIGURED_ID);
   const role = await requireRole(parsed.data.workspaceId, user.id);
   if (!role || !canManageApproval(role))
     return fail("Hanya owner/admin/manager yang boleh mengatur approval.");
+  // Batch S-5 (F-08): baca pengaturan lama untuk jejak audit sebelum diubah.
+  const { data: currentSettings } = await supabase
+    .from("workspace_settings")
+    .select("key, value_json")
+    .eq("workspace_id", parsed.data.workspaceId)
+    .in("key", ["approval.allow_self_approval", "approval.critical_fields"]);
+  const beforeSettings: Record<string, unknown> = {};
+  for (const row of currentSettings ?? []) {
+    beforeSettings[row.key] = row.value_json;
+  }
   const rows: { workspace_id: string; key: string; value_json: unknown }[] = [];
   if (parsed.data.clientReviewEnabled !== "") {
     rows.push({
@@ -346,6 +434,17 @@ export async function updateApprovalSettingsAction(
     .from("workspace_settings")
     .upsert(rows, { onConflict: "workspace_id,key" });
   if (error) return fail(dbErrorMessage(error, "Gagal menyimpan pengaturan approval"));
+  const afterSettings: Record<string, unknown> = { ...beforeSettings };
+  for (const row of rows) afterSettings[row.key] = row.value_json;
+  await logActivity(supabase, {
+    workspaceId: parsed.data.workspaceId,
+    actorUserId: user.id,
+    entityType: "workspace_settings",
+    entityId: parsed.data.workspaceId,
+    action: "approval_settings_updated",
+    before: beforeSettings,
+    after: afterSettings,
+  });
   revalidateApproval();
   return ok("Pengaturan approval disimpan.");
 }
@@ -375,4 +474,58 @@ export async function clientCommentAction(
   if (!result?.ok) return fail(result?.message ?? "Gagal mengirim komentar.");
   revalidateApproval();
   return ok("Komentar terkirim. Komentar klien tidak mengubah keputusan approval.");
+}
+
+// ===========================================================================
+// Batch S-5 (F-06/F-10) - Batalkan request approval & ingatkan approver.
+// Hak akhir ditegakkan RPC (cancel_approval_request / remind_approval_request);
+// di sini cukup memastikan pemanggil anggota workspace.
+// ===========================================================================
+
+export async function cancelApprovalRequestAction(
+  prev: ApprovalActionResult,
+  formData: FormData,
+): Promise<ApprovalActionResult> {
+  const parsed = manageApprovalRequestSchema.safeParse({
+    workspaceId: formData.get("workspaceId"),
+    requestId: formData.get("requestId"),
+  });
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Data tidak valid.");
+  const { supabase, user } = await requireUser();
+  if (!supabase || !user)
+    return fail(!supabase ? "Anda harus masuk dulu." : SUPABASE_NOT_CONFIGURED_ID);
+  const role = await requireRole(parsed.data.workspaceId, user.id);
+  if (!role) return fail("Anda bukan anggota workspace ini.");
+  const { data, error } = await supabase.rpc("cancel_approval_request", {
+    p_request_id: parsed.data.requestId,
+  });
+  if (error) return fail(dbErrorMessage(error, "Gagal membatalkan request approval"));
+  const result = data as ApprovalRpcResult | null;
+  if (!result?.ok) return fail(result?.message ?? "Gagal membatalkan request approval");
+  revalidateApproval();
+  return ok("Request approval dibatalkan.", { requestId: parsed.data.requestId });
+}
+
+export async function remindApprovalRequestAction(
+  prev: ApprovalActionResult,
+  formData: FormData,
+): Promise<ApprovalActionResult> {
+  const parsed = manageApprovalRequestSchema.safeParse({
+    workspaceId: formData.get("workspaceId"),
+    requestId: formData.get("requestId"),
+  });
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Data tidak valid.");
+  const { supabase, user } = await requireUser();
+  if (!supabase || !user)
+    return fail(!supabase ? "Anda harus masuk dulu." : SUPABASE_NOT_CONFIGURED_ID);
+  const role = await requireRole(parsed.data.workspaceId, user.id);
+  if (!role) return fail("Anda bukan anggota workspace ini.");
+  const { data, error } = await supabase.rpc("remind_approval_request", {
+    p_request_id: parsed.data.requestId,
+  });
+  if (error) return fail(dbErrorMessage(error, "Gagal mengirim pengingat"));
+  const result = data as ApprovalRpcResult | null;
+  if (!result?.ok) return fail(result?.message ?? "Gagal mengirim pengingat");
+  revalidateApproval();
+  return ok("Pengingat terkirim ke approver step saat ini.", { requestId: parsed.data.requestId });
 }

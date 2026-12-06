@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { updateApprovalSettingsAction } from "@/features/approval/actions";
 import { DEFAULT_CRITICAL_FIELDS } from "@/features/approval/constants";
@@ -28,6 +28,12 @@ export function ApprovalSettingsForm({
     ok: false,
     message: "",
   });
+  const [selectedFields, setSelectedFields] = useState<string[]>(criticalFields);
+  const criticalFieldsChanged =
+    [...selectedFields].sort().join(",") !== [...criticalFields].sort().join(",");
+  const unknownFields = criticalFields.filter(
+    (field) => !(DEFAULT_CRITICAL_FIELDS as readonly string[]).includes(field),
+  );
   return (
     <form
       action={formAction}
@@ -78,18 +84,47 @@ export function ApprovalSettingsForm({
           <option value="false">Tidak diizinkan</option>
         </select>
       </label>
-      <label className="flex flex-col gap-1 text-sm font-medium">
-        Field kritis (perubahan sesudah approval memicu persetujuan ulang)
+      <fieldset className="flex flex-col gap-1 text-sm font-medium">
+        <legend>Field kritis (perubahan sesudah approval memicu persetujuan ulang)</legend>
         <span className="text-xs font-normal text-[var(--mt-text-muted)]">
-          Pisahkan dengan koma. Default: {DEFAULT_CRITICAL_FIELDS.join(", ")}.
+          Hanya field di daftar ini yang memicu persetujuan ulang bila diubah sesudah approval.
+          Pilih minimal satu.
         </span>
-        <input
-          type="text"
-          name="criticalFields"
-          defaultValue={criticalFields.join(", ")}
-          className="h-9 rounded-[10px] border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 text-sm font-normal"
-        />
-      </label>
+        <div className="flex flex-wrap gap-2">
+          {DEFAULT_CRITICAL_FIELDS.map((field) => (
+            <label
+              key={field}
+              className="flex items-center gap-1 rounded-full border border-[var(--mt-border)] px-3 py-1 text-sm font-normal"
+            >
+              <input
+                type="checkbox"
+                name="criticalFields"
+                value={field}
+                checked={selectedFields.includes(field)}
+                onChange={(event) => {
+                  setSelectedFields((prev) =>
+                    event.target.checked ? [...prev, field] : prev.filter((item) => item !== field),
+                  );
+                }}
+              />
+              {field}
+            </label>
+          ))}
+        </div>
+        {unknownFields.length > 0 ? (
+          <p role="alert" className="text-xs font-normal text-[var(--mt-text-muted)]">
+            Nilai tersimpan di luar allowlist ({unknownFields.join(", ")}) akan dihapus saat
+            pengaturan disimpan.
+          </p>
+        ) : null}
+        {criticalFieldsChanged ? (
+          <p role="alert" className="text-xs font-normal">
+            Perhatian: mengubah daftar field kritis memengaruhi reapproval. Perubahan pada field
+            yang dihapus dari daftar tidak lagi memicu persetujuan ulang, dan perubahan pada field
+            yang baru ditambahkan akan memicu persetujuan ulang.
+          </p>
+        ) : null}
+      </fieldset>
       <div className="flex items-center gap-2">
         <Button type="submit" size="sm" loading={pending}>
           Simpan pengaturan

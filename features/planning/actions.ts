@@ -1224,6 +1224,39 @@ export async function deletePlacementAction(
     return fail(
       "Placement sudah terbit atau masih punya job publishing aktif. Batalkan dulu job-nya.",
     );
+  // Batch S-5 (F-12): jangan hapus placement yang masih punya approval
+  // request aktif (approved/in_review/reapproval_required) - menghapusnya
+  // akan menghapus riwayat approval lewat CASCADE (trigger database juga
+  // menolaknya, agar jejak audit tidak hilang).
+  const { data: placementVersions } = await supabase
+    .from("placement_versions")
+    .select("id")
+    .eq("placement_id", placementId);
+  const versionIds = (placementVersions ?? []).map((v) => v.id);
+  let hasActiveApproval = false;
+  if (versionIds.length > 0) {
+    const { data: activeApprovals } = await supabase
+      .from("approval_requests")
+      .select("id")
+      .in("placement_version_id", versionIds)
+      .in("status", ["approved", "in_review", "reapproval_required"])
+      .limit(1);
+    hasActiveApproval = (activeApprovals?.length ?? 0) > 0;
+  }
+  if (!hasActiveApproval) {
+    const { data: directApprovals } = await supabase
+      .from("approval_requests")
+      .select("id")
+      .eq("target_type", "placement")
+      .eq("target_id", placementId)
+      .in("status", ["approved", "in_review", "reapproval_required"])
+      .limit(1);
+    hasActiveApproval = (directApprovals?.length ?? 0) > 0;
+  }
+  if (hasActiveApproval)
+    return fail(
+      "Placement tidak dapat dilepas: masih ada approval request aktif (approved/in_review/reapproval_required) pada placement ini.",
+    );
   const { data: deleted, error } = await supabase
     .from("content_placements")
     .delete()

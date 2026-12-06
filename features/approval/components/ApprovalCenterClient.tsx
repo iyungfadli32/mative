@@ -5,9 +5,11 @@ import {
   APPROVAL_QUEUE_TABS,
   APPROVAL_QUEUE_TAB_LABELS,
   APPROVAL_STATUS_LABELS,
+  approvalRequestAge,
 } from "@/features/approval/constants";
 import type { ApprovalQueueTab, ApprovalRequest } from "@/features/approval/types";
 import { DecisionForm } from "./DecisionForm";
+import { RequestManagementForm } from "./RequestManagementForm";
 
 export type ApprovalCenterRow = {
   request: ApprovalRequest;
@@ -17,6 +19,8 @@ export type ApprovalCenterRow = {
   submittedByName: string;
   canDecide: boolean;
   isStale: boolean;
+  canCancel: boolean;
+  canRemind: boolean;
 };
 
 /**
@@ -68,6 +72,8 @@ export function ApprovalCenterClient({
               submittedByName,
               canDecide,
               isStale,
+              canCancel,
+              canRemind,
             }) => (
               <li
                 key={request.id}
@@ -90,6 +96,7 @@ export function ApprovalCenterClient({
                       Diajukan oleh {submittedByName} •{" "}
                       {new Date(request.submitted_at).toLocaleString("id-ID")}
                     </p>
+                    <RequestAge request={request} />
                   </div>
                   <span className="rounded-full border border-[var(--mt-border)] bg-[var(--mt-canvas)] px-3 py-1 text-sm font-medium">
                     {APPROVAL_STATUS_LABELS[request.status]}
@@ -111,11 +118,28 @@ export function ApprovalCenterClient({
                     Anda tidak ditugaskan di step saat ini.
                   </p>
                 ) : null}
+                <RequestManagementForm
+                  requestId={request.id}
+                  workspaceId={workspaceId}
+                  canCancel={canCancel}
+                  canRemind={canRemind}
+                />
               </li>
             ),
           )}
         </ul>
       )}
     </div>
+  );
+}
+
+// Batch S-5 (F-06): umur request di antrean ("menunggu 4 hari") + penanda basi.
+function RequestAge({ request }: { request: ApprovalRequest }) {
+  const age = approvalRequestAge(request);
+  return (
+    <p className="mt-1 text-sm text-[var(--mt-text-muted)]">
+      Menunggu {age.label}
+      {age.isOverdue ? " • Basi — melewati tenggat SLA 3 hari" : ""}
+    </p>
   );
 }

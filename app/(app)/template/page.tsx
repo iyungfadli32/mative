@@ -158,7 +158,7 @@ async function TemplateContent({
                     <DeleteTemplateForm
                       workspaceId={workspaceId}
                       templateId={t.id}
-                      templateName={t.title}
+                      templateName={t.name}
                       kind="content"
                     />
                   </div>

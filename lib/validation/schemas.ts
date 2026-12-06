@@ -801,13 +801,51 @@ export const assignWorkflowStepSchema = z
     "Pilih role atau pengguna yang ditugaskan (minimal satu terisi).",
   );
 
+// Batch S-5 (F-09): allowlist field kritis - satu-satunya nilai yang boleh
+// disimpan di approval.critical_fields. Disamakan dengan DEFAULT_CRITICAL_FIELDS
+// (features/approval/constants.ts); kesamaannya dijaga tes tests/approval-s5-fixes.test.ts.
+export const APPROVAL_CRITICAL_FIELDS = [
+  "script",
+  "caption",
+  "cta",
+  "asset",
+  "channel",
+  "format",
+  "scheduled_time",
+] as const;
+
+// Batch S-5 (F-06/F-10): batalkan request & ingatkan approver (workspaceId + requestId).
+export const manageApprovalRequestSchema = z.object({
+  workspaceId: z.string().uuid("workspace_id tidak valid."),
+  requestId: z.string().uuid("request_id tidak valid."),
+});
+
 export const updateApprovalSettingsSchema = z.object({
   workspaceId: z.string().uuid("workspace_id tidak valid."),
   clientReviewEnabled: z.enum(["true", "false", ""]).default(""),
   clientCanComment: z.enum(["true", "false", ""]).default(""),
   // Batch 5 (0031) F-03: setelan workspace allow_self_approval (default mati).
   allowSelfApproval: z.enum(["true", "false", ""]).default(""),
-  criticalFields: z.string().default(""),
+  // Batch S-5 (F-09): hanya 7 field allowlist; daftar kosong ditolak.
+  criticalFields: z
+    .string()
+    .default("")
+    .refine(
+      (value) => {
+        const fields = value
+          .split(",")
+          .map((field) => field.trim())
+          .filter(Boolean);
+        return (
+          fields.length > 0 &&
+          fields.every((field) => (APPROVAL_CRITICAL_FIELDS as readonly string[]).includes(field))
+        );
+      },
+      {
+        message:
+          "Field kritis hanya boleh berisi: script, caption, cta, asset, channel, format, scheduled_time; daftar tidak boleh kosong.",
+      },
+    ),
 });
 
 export const clientCommentSchema = z.object({

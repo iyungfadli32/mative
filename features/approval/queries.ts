@@ -126,7 +126,7 @@ export type ApprovalRequestWithRelations = ApprovalRequest & {
 };
 
 const REQUEST_COLUMNS =
-  "id, workspace_id, target_type, target_id, content_version_id, placement_version_id, workflow_id, request_type, status, submitted_by, submitted_at, completed_at, current_step_order, created_at, updated_at";
+  "id, workspace_id, target_type, target_id, content_version_id, placement_version_id, workflow_id, request_type, status, submitted_by, submitted_at, completed_at, current_step_order, created_at, updated_at, due_at";
 
 /**
  * Antrean Approval Center (M4.1). Tab:
@@ -147,7 +147,12 @@ export async function listApprovalQueue(
     .from("approval_requests")
     .select(REQUEST_COLUMNS)
     .eq("workspace_id", workspaceId)
-    .order("created_at", { ascending: false });
+    // Batch S-5 (F-06): antrean tertunda diurutkan dari yang terlama diajukan
+    // supaya request tertua yang menunggu tidak tenggelam; tab lain tetap
+    // menampilkan yang terbaru dulu.
+    .order("created_at", {
+      ascending: tab === "semua_tertunda" || tab === "menunggu_saya",
+    });
   if (tab === "semua_tertunda") {
     query = query.in("status", ["submitted", "in_review", "reapproval_required"]);
   } else if (tab === "disetujui") {
@@ -156,6 +161,8 @@ export async function listApprovalQueue(
     query = query.eq("status", "changes_requested");
   } else if (tab === "ditolak") {
     query = query.eq("status", "rejected");
+  } else if (tab === "dibatalkan") {
+    query = query.eq("status", "cancelled");
   } else {
     // menunggu_saya: in_review saja; penugasan difilter di bawah.
     query = query.eq("status", "in_review");
@@ -192,7 +199,7 @@ export async function listApprovalQueue(
 
 /**
  * Request persetujuan yang masih in_review untuk satu workspace — panel
- * "Antrean persetujuan" dashboard (Phase 9). Diurutkan dari yang terbaru
+ * "Antrean persetujuan" dashboard (Phase 9). Diurutkan dari yang terlama (Batch S-5 F-06)
  * diajukan; dibatasi (default 5). KPI "Menunggu persetujuan" menghitung
  * item dengan production_status internal_review; dalam alur normal
  * (RPC 0014) submit membuat request in_review SEKALIGUS memindahkan
@@ -209,7 +216,7 @@ export async function listPendingApprovalRequests(
       .select(REQUEST_COLUMNS)
       .eq("workspace_id", workspaceId)
       .eq("status", "in_review")
-      .order("submitted_at", { ascending: false })
+      .order("submitted_at", { ascending: true })
       .limit(limit),
     [] as ApprovalRequest[],
   );
