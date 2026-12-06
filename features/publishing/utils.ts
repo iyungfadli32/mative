@@ -10,6 +10,7 @@ import {
   PLATFORM_OFFICIAL_URLS,
   PUBLISHING_BACKOFF_MINUTES,
   PUBLISHING_MAX_ATTEMPTS,
+  PUBLISHING_REMINDER_WINDOW_HOURS,
   PUBLISHING_STATUS_LABELS,
 } from "./constants";
 import type { PublishingJobStatus } from "./constants";
@@ -129,6 +130,15 @@ export function openPlatformUrl(platform: string | null | undefined): string | n
   return PLATFORM_OFFICIAL_URLS[platform] ?? null;
 }
 
+/**
+ * S-9 (batch S-6): jumlah kegagalan — hanya attempt dengan
+ * result_status "failed" yang dihitung, selaras dengan RPC retry
+ * (bukan attempt_count yang ikut menghitung retry/cancel/published).
+ */
+export function countFailedAttempts(attempts: { result_status: string | null }[]): number {
+  return attempts.filter((a) => a.result_status === "failed").length;
+}
+
 /** Guard transisi (cermin RPC 0020 — UI hanya cermin, RPC penegak terakhir). */
 export function canRetryJob(
   status: PublishingJobStatus,
@@ -224,6 +234,32 @@ export function isJobDueSoon(
  * Phase 6, A6.2: placement menyimpan 19:53 UTC padahal pengguna maksud
  * 19:53 WIB, lalu write-back job menembakkan trigger 0014).
  */
+/**
+ * S-1 (batch S-6): daftar job yang "Perlu perhatian" — definisi tunggal yang
+ * dipakai PublishingQueue, kartu dashboard, dan badge sidebar agar ketiganya
+ * selalu sepakat. Job butuh perhatian bila berstatus needs_manual_action,
+ * sudah jatuh tempo tapi belum diproses, atau jatuh tempo dalam jendela
+ * pengingat (PUBLISHING_REMINDER_WINDOW_HOURS).
+ */
+export function getAttentionJobs<
+  T extends { status: PublishingJobStatus; scheduled_at: string | null },
+>(jobs: T[], nowMs: number = Date.now()): T[] {
+  return jobs.filter(
+    (job) =>
+      job.status === "needs_manual_action" ||
+      job.status === "failed" ||
+      isJobOverdue(job, nowMs) ||
+      isJobDueSoon(job, PUBLISHING_REMINDER_WINDOW_HOURS, nowMs),
+  );
+}
+
+export function countAttentionJobs(
+  jobs: { status: PublishingJobStatus; scheduled_at: string | null }[],
+  nowMs: number = Date.now(),
+): number {
+  return getAttentionJobs(jobs, nowMs).length;
+}
+
 export function wallClockToUtcIso(
   value: string | null | undefined,
   timeZone: string,

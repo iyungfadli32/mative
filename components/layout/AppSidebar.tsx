@@ -6,6 +6,7 @@ import { useActiveWorkspaceId } from "@/features/planning/use-active-workspace-i
 
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { PublishingAttentionBadge } from "./PublishingAttentionBadge";
 
 /**
  * AppSidebar — Dok 02 §2 / Dok 03 §5.
@@ -78,7 +79,16 @@ export const NAV_SECTIONS: Array<{ title: string; items: NavItem[] }> = [
   },
   {
     title: "AI",
-    items: [{ href: "/ai", label: "Asisten AI (nonaktif)", icon: "🤖", available: false, unavailableReason: "Asisten AI nonaktif — belum ada provider AI yang dipasang.", unavailableBadge: "nonaktif" }],
+    items: [
+      {
+        href: "/ai",
+        label: "Asisten AI (nonaktif)",
+        icon: "🤖",
+        available: false,
+        unavailableReason: "Asisten AI nonaktif — belum ada provider AI yang dipasang.",
+        unavailableBadge: "nonaktif",
+      },
+    ],
   },
   {
     title: "Administrasi",
@@ -174,6 +184,9 @@ export function AppSidebar({
                       {item.icon}
                     </span>
                     {!collapsed && <span className="truncate">{item.label}</span>}
+                    {item.href === "/publishing" && !collapsed ? (
+                      <PublishingAttentionBadge workspaceId={activeWorkspaceId} />
+                    ) : null}
                   </>
                 );
                 const cls = cn(
@@ -201,7 +214,9 @@ export function AppSidebar({
                       >
                         {content}
                         {!collapsed && (
-                          <span className="ml-auto text-[10px] text-white/50">{item.unavailableBadge ?? "segera"}</span>
+                          <span className="ml-auto text-[10px] text-white/50">
+                            {item.unavailableBadge ?? "segera"}
+                          </span>
                         )}
                       </span>
                     )}

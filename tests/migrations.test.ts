@@ -22,7 +22,7 @@ function migrationFiles(): Array<{ name: string; sql: string }> {
 }
 
 describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
-  it("memiliki 40 migrasi berversi berurutan 0001—0040", () => {
+  it("memiliki 43 migrasi berversi berurutan 0001—0043", () => {
     const files = migrationFiles();
     expect(files.map((f) => f.name)).toEqual([
       "0001_profiles.sql",
@@ -65,6 +65,9 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       "0038_batch_s3_status_event_kind.sql",
       "0039_batch_s4_version_lock.sql",
       "0040_batch_s5_approval_fixes.sql",
+      "0041_batch_s6_fixes.sql",
+      "0042_batch_s6_fix_confirm_version.sql",
+      "0043_batch_s6_fix_cancel_reapproval.sql",
     ]);
   });
 
@@ -96,6 +99,9 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       // 0037 hanya mendefinisikan ulang validate_content_item_scope() (tanpa tabel/policy baru).
       // 0038 hanya menambah kolom kind + placement_id di content_status_events + mendefinisikan ulang change_placement_distribution() (tanpa tabel/policy baru).
       // 0039 hanya mendefinisikan ulang update_content_item_with_version() (FOR UPDATE + pemeriksaan base_version, tanpa tabel/policy baru).
+      // 0041 hanya menulis ulang RPC publishing + menambah kolom/indeks — tanpa tabel baru.
+      // 0042 hanya menulis ulang RPC confirm_publishing_job — tanpa tabel baru.
+      // 0043 hanya menulis ulang trigger critical-change placement + RPC cancel_publishing_job — tanpa tabel baru.
       if (
         name === "0008_planning_transactions.sql" ||
         name === "0010_production_transactions.sql" ||
@@ -118,7 +124,10 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
         name === "0036_batch_s2_create_content_from_template.sql" ||
         name === "0037_batch_s2_pillar_brand_scope.sql" ||
         name === "0038_batch_s3_status_event_kind.sql" ||
-        name === "0039_batch_s4_version_lock.sql"
+        name === "0039_batch_s4_version_lock.sql" ||
+        name === "0041_batch_s6_fixes.sql" ||
+        name === "0042_batch_s6_fix_confirm_version.sql" ||
+        name === "0043_batch_s6_fix_cancel_reapproval.sql"
       ) {
         expect(sql, `${name} tidak boleh membuat tabel`).not.toMatch(/create table/i);
         expect(sql, `${name} harus berisi fungsi RPC`).toMatch(/create or replace function/i);

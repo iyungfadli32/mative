@@ -144,6 +144,9 @@ export type Placeable = {
   social_channel_id: string;
   scheduled_at: string | null;
   content_item_id: string;
+  // S-2 (batch S-6): status distribusi — dipakai groupPlacementsByDate untuk
+  // mengecualikan placement yang dibatalkan/gagal dari tile terjadwal.
+  distribution_status?: string | null;
 };
 
 /** Collision (P2-A5): placement lain di channel yang sama pada waktu yang sama persis. */
@@ -183,6 +186,8 @@ export function groupPlacementsByDate(
   const map = new Map<string, Placeable[]>();
   for (const p of placements) {
     if (!p.scheduled_at) continue;
+    // S-2 (batch S-6): placement yang dibatalkan/gagal bukan lagi terjadwal.
+    if (p.distribution_status === "cancelled" || p.distribution_status === "failed") continue;
     const key = dateKeyInTimezone(p.scheduled_at, timeZone);
     if (!key) continue;
     const list = map.get(key) ?? [];

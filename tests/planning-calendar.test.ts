@@ -127,4 +127,26 @@ describe("Collision + backlog (P2-A5)", () => {
   it("backlog = placement tanpa scheduled_at", () => {
     expect(unscheduledPlacements(placements).map((p) => p.id)).toEqual(["p4"]);
   });
+  it("groupPlacementsByDate (S-2): placement cancelled/failed tidak tampil sebagai terjadwal", () => {
+    const withStale = [
+      ...placements,
+      {
+        id: "p5",
+        social_channel_id: "ch1",
+        scheduled_at: "2026-11-19T04:00:00.000Z",
+        content_item_id: "c5",
+        distribution_status: "cancelled",
+      },
+      {
+        id: "p6",
+        social_channel_id: "ch1",
+        scheduled_at: "2026-11-19T05:00:00.000Z",
+        content_item_id: "c6",
+        distribution_status: "failed",
+      },
+    ];
+    const grouped = groupPlacementsByDate(withStale, "Asia/Jakarta");
+    expect(grouped.get("2026-11-19")).toHaveLength(3);
+    expect(grouped.get("2026-11-19")?.map((p) => p.id)).toEqual(["p1", "p2", "p3"]);
+  });
 });

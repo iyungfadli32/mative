@@ -21,6 +21,7 @@ export type PublishingJob = {
   lease_owner: string | null;
   lease_until: string | null;
   created_by: string | null;
+  assigned_to: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -82,6 +83,7 @@ export type PublishingJobRow = PublishingJob & {
   } | null;
   attempts: PublishingAttempt[];
   published_post: PublishedPost | null;
+  assignee_name: string | null;
 };
 
 export type PublishingActionResult = {

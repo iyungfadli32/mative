@@ -24,6 +24,7 @@ import {
   canConfirmJob,
   canRecheckJob,
   canRetryJob,
+  countFailedAttempts,
   utcIsoToZonedWallClock,
 } from "../utils";
 
@@ -52,14 +53,14 @@ export function ConfirmJobForm({ workspaceId, job }: { workspaceId: string; job:
       <h3 className="text-sm font-semibold">Konfirmasi terbit manual</h3>
       <p className="text-sm text-[var(--mt-text-muted)]">
         Isi URL publikasi yang sebenarnya sesudah Anda menerbitkan konten ini di platform.
-        Konfirmasi ini satu-satunya jalan ke status Published — tidak ada status Published
-        otomatis di Phase 6.
+        Konfirmasi ini satu-satunya jalan ke status Published — tidak ada status Published otomatis
+        di Phase 6.
       </p>
       {job.status === "failed" ? (
         <p className="text-sm text-[var(--mt-text-muted)]">
-          Job ini sudah gagal. Konfirmasi hanya bila Anda memang sudah menerbitkan konten
-          ini secara manual di platform — konfirmasi tetap mencatat bukti terbit dan
-          mengubah placement menjadi Published.
+          Job ini sudah gagal. Konfirmasi hanya bila Anda memang sudah menerbitkan konten ini secara
+          manual di platform — konfirmasi tetap mencatat bukti terbit dan mengubah placement menjadi
+          Published.
         </p>
       ) : null}
       <form action={formAction} className="flex flex-col gap-3">
@@ -156,9 +157,9 @@ export function RescheduleJobForm({
     <section className="flex flex-col gap-3 rounded-[10px] border border-[var(--mt-border)] p-4">
       <h3 className="text-sm font-semibold">Jadwalkan ulang</h3>
       <p className="text-sm text-[var(--mt-text-muted)]">
-        Penjadwalan ulang bersifat atomik: jadwal baru diperiksa dulu (preflight); bila
-        lolos, job lama dibatalkan dan job baru dibuat dalam satu transaksi. Bila jadwal
-        baru tidak valid, job lama tetap utuh.
+        Penjadwalan ulang bersifat atomik: jadwal baru diperiksa dulu (preflight); bila lolos, job
+        lama dibatalkan dan job baru dibuat dalam satu transaksi. Bila jadwal baru tidak valid, job
+        lama tetap utuh.
       </p>
       <form action={formAction} className="flex flex-col gap-3">
         <input type="hidden" name="workspaceId" value={workspaceId} />
@@ -187,24 +188,19 @@ export function RescheduleJobForm({
   );
 }
 
-/** Retry eksplisit (A6.4): hanya job failed karena TRANSIENT_ERROR, < 3 percobaan. */
-export function RetryJobForm({
-  workspaceId,
-  job,
-}: {
-  workspaceId: string;
-  job: PublishingJobRow;
-}) {
+/** Retry eksplisit (A6.4): hanya job failed karena TRANSIENT_ERROR, < 3 kegagalan. */
+export function RetryJobForm({ workspaceId, job }: { workspaceId: string; job: PublishingJobRow }) {
   const [state, formAction, pending] = useJobForm(retryPublishingJobAction);
   const lastFailed = job.attempts?.find((a) => a.result_status === "failed") ?? null;
-  const allowed = canRetryJob(job.status, lastFailed?.error_code ?? null, job.attempt_count);
+  const failedCount = countFailedAttempts(job.attempts ?? []);
+  const allowed = canRetryJob(job.status, lastFailed?.error_code ?? null, failedCount);
   return (
     <section className="flex flex-col gap-3 rounded-[10px] border border-[var(--mt-border)] p-4">
       <h3 className="text-sm font-semibold">Retry job</h3>
       <p className="text-sm text-[var(--mt-text-muted)]">
-        Retry hanya untuk kegagalan sementara (TRANSIENT_ERROR), maksimal 3 percobaan dengan
-        backoff 1 → 5 → 15 menit. Kegagalan preflight tidak bisa di-retry — perbaiki dulu
-        penyebabnya, lalu periksa ulang.
+        Retry hanya untuk kegagalan sementara (TRANSIENT_ERROR), maksimal 3 kegagalan dengan backoff
+        1 → 5 → 15 menit. Kegagalan preflight tidak bisa di-retry — perbaiki dulu penyebabnya, lalu
+        periksa ulang.
       </p>
       <form action={formAction} className="flex flex-col gap-3">
         <input type="hidden" name="workspaceId" value={workspaceId} />
@@ -215,8 +211,8 @@ export function RetryJobForm({
         {!allowed ? (
           <p className="text-sm text-[var(--mt-text-muted)]">
             Job ini tidak bisa di-retry (status {job.status}
-            {lastFailed ? `, galat terakhir ${lastFailed.error_code}` : ""}, percobaan{" "}
-            {job.attempt_count}/3).
+            {lastFailed ? `, galat terakhir ${lastFailed.error_code}` : ""}, kegagalan {failedCount}
+            /3).
           </p>
         ) : null}
         <ResultMessage state={state} />
@@ -233,9 +229,9 @@ export function RecheckJobForm({ workspaceId, job }: { workspaceId: string; job:
     <section className="flex flex-col gap-3 rounded-[10px] border border-[var(--mt-border)] p-4">
       <h3 className="text-sm font-semibold">Periksa ulang</h3>
       <p className="text-sm text-[var(--mt-text-muted)]">
-        Jalankan preflight ulang untuk job ini. Bila lolos, job kembali ke Ready (atau
-        Scheduled locally bila jadwalnya masih di masa depan); bila gagal, job tetap menunggu
-        aksi manual dengan alasan terbaru.
+        Jalankan preflight ulang untuk job ini. Bila lolos, job kembali ke Ready (atau Scheduled
+        locally bila jadwalnya masih di masa depan); bila gagal, job tetap menunggu aksi manual
+        dengan alasan terbaru.
       </p>
       <form action={formAction} className="flex flex-col gap-3">
         <input type="hidden" name="workspaceId" value={workspaceId} />

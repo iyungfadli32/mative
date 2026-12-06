@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { cancelApprovalRequestAction, remindApprovalRequestAction } from "../actions";
 
 // Batch S-5 (F-06/F-10): aksi manual atas request yang menunggu — ingatkan
@@ -25,6 +25,7 @@ export function RequestManagementForm({
     ok: false,
     message: "",
   });
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
   if (!canCancel && !canRemind) return null;
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -42,24 +43,37 @@ export function RequestManagementForm({
         </form>
       ) : null}
       {canCancel ? (
-        <form
-          action={cancelAction}
-          onSubmit={(event) => {
-            if (!window.confirm("Batalkan request approval ini?")) {
-              event.preventDefault();
-            }
-          }}
-        >
-          <input type="hidden" name="workspaceId" value={workspaceId} />
-          <input type="hidden" name="requestId" value={requestId} />
+        confirmingCancel ? (
+          <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3">
+            <p className="text-sm">Batalkan request approval ini?</p>
+            <form action={cancelAction} className="mt-2 flex flex-wrap gap-2">
+              <input type="hidden" name="workspaceId" value={workspaceId} />
+              <input type="hidden" name="requestId" value={requestId} />
+              <button
+                type="submit"
+                disabled={cancelPending}
+                className="rounded-full border border-[var(--mt-border)] px-3 py-1 text-sm font-medium"
+              >
+                {cancelPending ? "Membatalkan..." : "Ya, batalkan request"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmingCancel(false)}
+                className="rounded-full border border-[var(--mt-border)] px-3 py-1 text-sm font-medium"
+              >
+                Batal
+              </button>
+            </form>
+          </div>
+        ) : (
           <button
-            type="submit"
-            disabled={cancelPending}
+            type="button"
+            onClick={() => setConfirmingCancel(true)}
             className="rounded-full border border-[var(--mt-border)] px-3 py-1 text-sm font-medium"
           >
-            {cancelPending ? "Membatalkan..." : "Batalkan request"}
+            Batalkan request
           </button>
-        </form>
+        )
       ) : null}
       {remindState.message ? (
         <p role="status" className="text-sm">

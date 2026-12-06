@@ -46,14 +46,18 @@ async function PublishingContent({
   const supabase = await getSupabaseServerClient();
   if (!supabase) return <p className="text-sm">Supabase belum dikonfigurasi.</p>;
   const canManage = can(role, "schedule_publish");
+  // S-1 (batch S-6): proses job jatuh tempo (worker lokal). Hasil RPC kini
+  // diperiksa — bila gagal, tampilkan peringatan di atas antrean agar status
+  // basi tidak tampil tanpa penjelasan. Daftar di bawah tetap sumber kebenaran.
+  // Tidak ada cron/worker terjadwal; pemrosesan hanya jalan saat halaman ini
+  // dibuka (KEPUTUSAN TERCATAT, lihat ADR-0012).
+  let processError: string | null = null;
   if (canManage) {
-    // Proses job jatuh tempo (worker lokal). Hasil sengaja diabaikan: daftar
-    // di bawah adalah sumber kebenaran; galat (mis. tabel 0020 belum ada)
-    // ditangani oleh listPublishingJobs di bawah.
-    await supabase.rpc("process_publishing_jobs", {
+    const { error } = await supabase.rpc("process_publishing_jobs", {
       p_workspace_id: workspaceId,
       p_job_id: null,
     });
+    if (error) processError = error.message;
   }
   const res = await listPublishingJobs(supabase, workspaceId);
   if (!res.ok) {
@@ -66,5 +70,18 @@ async function PublishingContent({
       </div>
     );
   }
-  return <PublishingQueue workspaceId={workspaceId} jobs={res.data} canManage={canManage} />;
+  return (
+    <>
+      {processError ? (
+        <div
+          role="alert"
+          className="mb-4 rounded-2xl border border-[var(--mt-amber-500)] bg-[var(--mt-surface)] p-4 text-sm"
+        >
+          ⚠️ Pemrosesan antrean gagal ({processError}). Status job di bawah mungkin basi — coba muat
+          ulang halaman.
+        </div>
+      ) : null}
+      <PublishingQueue workspaceId={workspaceId} jobs={res.data} canManage={canManage} />
+    </>
+  );
 }

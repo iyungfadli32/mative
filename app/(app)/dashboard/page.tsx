@@ -6,6 +6,8 @@ import { withWorkspace } from "@/features/planning/workspace-url";
 import { KPIStatCard } from "@/components/ui/KPIStatCard";
 import { EmptyState } from "@/components/ui/States";
 import { EMPTY_KPIS } from "@/features/dashboard/kpis";
+import { countAttentionJobs } from "@/features/publishing/utils";
+import { listPublishingJobs } from "@/features/publishing/queries";
 import { getDashboardKpis } from "@/features/planning/queries";
 import { approvalMemberNames, listPendingApprovalRequests } from "@/features/approval/queries";
 import { DashboardAnalyticsSummary } from "@/features/analytics/components/DashboardAnalyticsSummary";
@@ -49,6 +51,14 @@ export default async function DashboardPage({
   const supabase = await getSupabaseServerClient();
   if (supabase && active) {
     kpis = await getDashboardKpis(supabase, active.workspace.id);
+  }
+  // Batch S-6 (S-1): job publishing yang perlu perhatian (gagal / butuh
+  // tindakan manual / jatuh tempo / segera jatuh tempo). Tidak ada
+  // cron/worker: kartu ini hanya terlihat saat dashboard dibuka.
+  let attentionCount = 0;
+  if (supabase && active) {
+    const jobsOutcome = await listPublishingJobs(supabase, active.workspace.id);
+    if (jobsOutcome.ok) attentionCount = countAttentionJobs(jobsOutcome.data);
   }
 
   // Antrean persetujuan (Phase 9): request in_review NYATA untuk workspace
@@ -167,6 +177,22 @@ export default async function DashboardPage({
 
       {queryError ? <QueryErrorBanner /> : null}
 
+      {attentionCount > 0 && active ? (
+        <section aria-label="Perlu perhatian" className="mt-6">
+          <Link
+            href={withWorkspace("/publishing", active.workspace.id)}
+            className="block rounded-xl border border-amber-500/40 bg-amber-500/10 p-4"
+          >
+            <p className="text-sm font-semibold">
+              Perlu perhatian: {attentionCount} job publishing
+            </p>
+            <p className="text-sm text-[var(--mt-text-muted)]">
+              Ada job yang gagal, butuh tindakan manual, jatuh tempo, atau segera jatuh tempo. Buka
+              antrean publishing untuk menindaklanjuti.
+            </p>
+          </Link>
+        </section>
+      ) : null}
       <section aria-label="KPI operasional" className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
         <KPIStatCard label="Direncanakan" value={kpis.planned} icon="📝" empty={!kpis.hasData} />
         <KPIStatCard

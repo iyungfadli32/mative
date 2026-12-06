@@ -4,7 +4,7 @@ import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { PlanningShell } from "@/features/planning/components/PlanningShell";
 import { can } from "@/lib/permissions";
 import type { WorkspaceRole } from "@/lib/permissions";
-import { runPreflight } from "@/features/publishing/queries";
+import { getActivePublishingJobForPlacement, runPreflight } from "@/features/publishing/queries";
 import { CreateJobForm } from "@/features/publishing/components/CreateJobForm";
 import { utcIsoToZonedWallClock } from "@/features/publishing/utils";
 
@@ -99,6 +99,10 @@ async function NewJobContent({
     placement.timezone,
   );
   const preflight = pre.ok ? pre.data : null;
+  // Batch S-6 (S-4): tampilkan job aktif placement ini di atas form agar
+  // pengguna tidak membuat job kedua tanpa sadar.
+  const activeJobOutcome = await getActivePublishingJobForPlacement(supabase, placementId);
+  const activeJob = activeJobOutcome.ok ? activeJobOutcome.data : null;
   const defaultWall = utcIsoToZonedWallClock(placement.scheduled_at, placement.timezone);
   return (
     <div className="flex max-w-2xl flex-col gap-4">
@@ -110,6 +114,19 @@ async function NewJobContent({
           : ""}{" "}
         · Format: {placement.platform_format ?? "—"}
       </p>
+      {activeJob ? (
+        <p
+          role="status"
+          className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
+        >
+          Placement ini sudah punya job aktif (status {activeJob.status}
+          {activeJob.scheduled_at
+            ? `, jadwal ${utcIsoToZonedWallClock(activeJob.scheduled_at, activeJob.timezone)}`
+            : ", segera"}
+          ). <Link href={`/publishing/${activeJob.id}`}>Lihat job aktif</Link> — batalkan dulu bila
+          ingin membuat job lain untuk placement ini.
+        </p>
+      ) : null}
       <CreateJobForm
         workspaceId={workspaceId}
         placementId={placementId}

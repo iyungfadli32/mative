@@ -760,9 +760,9 @@ select is(
   'T28d job p7 sesudah retry berstatus ready'
 );
 select is(
-  (select next_attempt_at > now() + interval '4 minutes' and next_attempt_at <= now() + interval '6 minutes' from public.publishing_jobs where placement_id = 'c6100000-0000-0000-0000-000000000007'),
+  (select next_attempt_at >= now() + interval '30 seconds' and next_attempt_at <= now() + interval '2 minutes' from public.publishing_jobs where placement_id = 'c6100000-0000-0000-0000-000000000007'),
   true,
-  'T28e next_attempt_at p7 = now + 5 menit (backoff percobaan ke-2)'
+  'T28e next_attempt_at p7 = now + 1 menit (backoff percobaan ke-1, S-10)'
 );
 select is(
   (select count(*) from public.publishing_attempts where publishing_job_id = (select id from public.publishing_jobs where placement_id = 'c6100000-0000-0000-0000-000000000007') and result_status = 'retry_scheduled')::int,

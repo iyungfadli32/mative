@@ -71,15 +71,30 @@ export function CreateJobForm({
         {blocked ? (
           <p className="text-sm text-[var(--mt-text-muted)]">
             Perbaiki dulu pemeriksaan yang memblokir di atas sebelum membuat job.
-          {preflight?.code === "DUPLICATE_JOB" ? (
-            <>
-              {" "}
-              Sudah ada job aktif untuk placement ini di jadwal yang sama. Lihat{" "}
-              <Link href="/publishing">antrean publishing</Link> untuk membatalkan atau
-              menjadwalkan ulang job tersebut; job yang sudah gagal tidak menghalangi
-              pembuatan job baru.
-            </>
-          ) : null}
+            {preflight?.code === "DUPLICATE_JOB" ? (
+              <>
+                {" "}
+                Sudah ada job aktif untuk placement ini di jadwal yang sama. Lihat{" "}
+                <Link href="/publishing">antrean publishing</Link> untuk membatalkan atau
+                menjadwalkan ulang job tersebut; job yang sudah gagal tidak menghalangi pembuatan
+                job baru.
+              </>
+            ) : null}
+            {preflight?.code === "ACTIVE_JOB_EXISTS" ? (
+              <>
+                {" "}
+                Placement ini sudah memiliki job aktif pada waktu lain. Batalkan dulu job itu di{" "}
+                <Link href="/publishing">antrean publishing</Link> atau pilih waktu yang sama dengan
+                job aktif tersebut.
+              </>
+            ) : null}
+            {preflight?.code === "CHANNEL_COLLISION" ? (
+              <>
+                {" "}
+                Channel ini sudah dipakai placement lain pada waktu yang sama. Pilih waktu lain,
+                atau ubah jadwal placement lain tersebut.
+              </>
+            ) : null}
           </p>
         ) : null}
         <ResultMessage state={state} />

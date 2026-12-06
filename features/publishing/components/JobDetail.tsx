@@ -63,6 +63,16 @@ export function JobDetail({
             "—"
           )}
         </p>
+        {job.placement?.platform_caption ? (
+          <p className="text-sm text-[var(--mt-text-muted)]">
+            Caption: {job.placement.platform_caption}
+          </p>
+        ) : null}
+        {job.assignee_name ? (
+          <p className="text-sm text-[var(--mt-text-muted)]">
+            Penanggung jawab: {job.assignee_name}
+          </p>
+        ) : null}
         {platformUrl ? (
           <p className="text-sm">
             <a

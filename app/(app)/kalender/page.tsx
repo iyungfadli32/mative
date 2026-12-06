@@ -132,6 +132,11 @@ async function KalenderContent({
         productionStatus: item.production_status,
         distributionStatus: p.distribution_status,
       };
+      // S-2 (batch S-6): placement yang dibatalkan/gagal bukan lagi terjadwal.
+      if (p.distribution_status === "cancelled" || p.distribution_status === "failed") {
+        if (!p.scheduled_at) backlog.push(tile);
+        continue;
+      }
       if (!p.scheduled_at) {
         backlog.push(tile);
         continue;

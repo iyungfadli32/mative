@@ -10,6 +10,9 @@ import {
   canCancelJob,
   canConfirmJob,
   canRetryJob,
+  countAttentionJobs,
+  countFailedAttempts,
+  getAttentionJobs,
   isJobDueSoon,
   isJobOverdue,
   isValidPublishUrl,
@@ -19,6 +22,7 @@ import {
   utcIsoToZonedWallClock,
   zonedWallClockToUtcIso,
 } from "@/features/publishing/utils";
+import type { PublishingJobStatus } from "@/features/publishing/constants";
 
 describe("zonedWallClockToUtcIso", () => {
   it("15:30 WIB = 08:30 UTC (zona placement eksplisit, bukan zona server UTC)", () => {
@@ -84,9 +88,7 @@ describe("isValidPublishUrl", () => {
 
 describe("resolvePublishingTimezone (ASUMSI-6.6)", () => {
   it("placement menang atas item — selalu", () => {
-    expect(resolvePublishingTimezone("Asia/Jakarta", "America/New_York")).toBe(
-      "America/New_York",
-    );
+    expect(resolvePublishingTimezone("Asia/Jakarta", "America/New_York")).toBe("America/New_York");
     expect(resolvePublishingTimezone("Asia/Jakarta", null)).toBe("Asia/Jakarta");
     expect(resolvePublishingTimezone(null, "")).toBe("Asia/Jakarta");
   });
@@ -96,9 +98,7 @@ describe("publishingStatusLabel", () => {
   it("9 label Dok 08 §6 harfiah", () => {
     expect(publishingStatusLabel("scheduled_locally")).toBe("Scheduled locally");
     expect(publishingStatusLabel("needs_manual_action")).toBe("Needs manual action");
-    expect(publishingStatusLabel("uploaded_or_draft_created")).toBe(
-      "Uploaded / Draft created",
-    );
+    expect(publishingStatusLabel("uploaded_or_draft_created")).toBe("Uploaded / Draft created");
   });
 });
 
@@ -154,5 +154,41 @@ describe("pengingat Queue", () => {
     const later = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
     expect(isJobDueSoon({ status: "scheduled_locally", scheduled_at: soon })).toBe(true);
     expect(isJobDueSoon({ status: "scheduled_locally", scheduled_at: later })).toBe(false);
+  });
+});
+
+describe("countFailedAttempts (S-9)", () => {
+  it("hanya menghitung attempt result_status failed", () => {
+    expect(
+      countFailedAttempts([
+        { result_status: "failed" },
+        { result_status: "retry_scheduled" },
+        { result_status: "failed" },
+        { result_status: "published" },
+        { result_status: null },
+      ]),
+    ).toBe(2);
+  });
+  it("bukan failed tidak dihitung, walau attempt_count besar", () => {
+    expect(countFailedAttempts([{ result_status: "cancelled" }])).toBe(0);
+    expect(countFailedAttempts([])).toBe(0);
+  });
+});
+
+describe("getAttentionJobs / countAttentionJobs (S-1)", () => {
+  it("failed + needs_manual_action + overdue + due soon masuk perhatian", () => {
+    const past = new Date(Date.now() - 1000).toISOString();
+    const soon = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    const far = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
+    const jobs: { status: PublishingJobStatus; scheduled_at: string | null }[] = [
+      { status: "failed", scheduled_at: null },
+      { status: "needs_manual_action", scheduled_at: null },
+      { status: "ready", scheduled_at: past },
+      { status: "scheduled_locally", scheduled_at: soon },
+      { status: "ready", scheduled_at: far },
+      { status: "published", scheduled_at: past },
+    ];
+    expect(countAttentionJobs(jobs)).toBe(4);
+    expect(getAttentionJobs(jobs)).toHaveLength(4);
   });
 });

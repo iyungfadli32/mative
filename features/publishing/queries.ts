@@ -17,7 +17,7 @@ import type {
 import { wrapQueryOutcome as wrap, type QueryOutcome } from "@/lib/query";
 
 const JOB_COLUMNS =
-  "id, workspace_id, placement_id, placement_version_id, scheduled_at, timezone, status, idempotency_key, provider_job_id, next_attempt_at, attempt_count, lease_owner, lease_until, created_by, created_at, updated_at";
+  "id, workspace_id, placement_id, placement_version_id, scheduled_at, timezone, status, idempotency_key, provider_job_id, next_attempt_at, attempt_count, lease_owner, lease_until, created_by, assigned_to, created_at, updated_at";
 
 const ATTEMPT_COLUMNS =
   "id, publishing_job_id, attempt_number, result_status, provider_response_safe, error_code, error_message_safe, started_at, completed_at, created_at";
@@ -83,6 +83,20 @@ async function attachContexts(
   }
   const postByPlacement = new Map<string, PublishedPost>();
   for (const p of (postsRes.data ?? []) as PublishedPost[]) postByPlacement.set(p.placement_id, p);
+  const assigneeIds = [
+    ...new Set(jobs.map((j) => j.assigned_to).filter((id): id is string => Boolean(id))),
+  ];
+  const assigneeNames = new Map<string, string>();
+  if (assigneeIds.length > 0) {
+    const { data: profiles, error: profilesError } = await supabase
+      .from("profiles")
+      .select("id, display_name")
+      .in("id", assigneeIds);
+    if (profilesError) throw profilesError;
+    for (const p of (profiles ?? []) as { id: string; display_name: string | null }[]) {
+      if (p.display_name) assigneeNames.set(p.id, p.display_name);
+    }
+  }
   return jobs.map((job) => {
     const pl = placements.get(job.placement_id) ?? null;
     return {
@@ -103,6 +117,7 @@ async function attachContexts(
         : null,
       attempts: attemptsByJob.get(job.id) ?? [],
       published_post: postByPlacement.get(job.placement_id) ?? null,
+      assignee_name: assigneeNames.get(job.assigned_to ?? "") ?? null,
     };
   });
 }

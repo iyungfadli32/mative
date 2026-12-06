@@ -262,88 +262,20 @@ export async function assignWorkflowStepAction(
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Data tidak valid.");
   const { supabase, user } = await requireUser();
   if (!supabase || !user)
-    return fail(supabase ? "Anda harus masuk dulu." : SUPABASE_NOT_CONFIGURED_ID);
-  const role = await requireRole(parsed.data.workspaceId, user.id);
-  if (!role || !canManageApproval(role))
-    return fail("Hanya owner/admin/manager yang boleh mengatur penugasan workflow.");
-  // Batch 5 (0031) F-03: jangan tugaskan submitter request aktif ke langkah workflow
-  // itu (pemisahan tugas) - kecuali workspace mengizinkan self-approval.
-  if (parsed.data.assigneeUserId) {
-    const { data: stepRow } = await supabase
-      .from("approval_steps")
-      .select("workflow_id")
-      .eq("id", parsed.data.stepId)
-      .single();
-    if (stepRow) {
-      const { data: selfApprovalRow } = await supabase
-        .from("workspace_settings")
-        .select("value_json")
-        .eq("workspace_id", parsed.data.workspaceId)
-        .eq("key", "approval.allow_self_approval")
-        .limit(1);
-      const allowSelfApproval =
-        ((selfApprovalRow ?? [])[0]?.value_json as { enabled?: boolean } | undefined)?.enabled ??
-        false;
-      if (!allowSelfApproval) {
-        const { data: ownRequest } = await supabase
-          .from("approval_requests")
-          .select("id")
-          .eq("workflow_id", stepRow.workflow_id)
-          .eq("workspace_id", parsed.data.workspaceId)
-          .eq("submitted_by", parsed.data.assigneeUserId)
-          .eq("status", "in_review")
-          .limit(1)
-          .maybeSingle();
-        if (ownRequest)
-          return fail(
-            "Pengguna tersebut sedang mengajukan approval pada workflow ini - tugaskan approver lain (pemisahan tugas).",
-          );
-      }
-    }
-  }
-  // Batch S-5 (F-08): tolak perubahan step yang sedang dipakai request aktif,
-  // dan catat jejak audit (sebelum/sesudah + aktor).
-  const { data: step, error: stepError } = await supabase
-    .from("approval_steps")
-    .select("id, workflow_id, assignee_role, assignee_user_id")
-    .eq("id", parsed.data.stepId)
-    .single();
-  if (stepError || !step) return fail("Step approval tidak ditemukan.");
-  const { data: activeRequests, error: activeError } = await supabase
-    .from("approval_requests")
-    .select("id")
-    .eq("workflow_id", step.workflow_id)
-    .in("status", ["in_review", "reapproval_required"])
-    .limit(1);
-  if (activeError) return fail(dbErrorMessage(activeError, "Gagal memeriksa request aktif"));
-  if ((activeRequests ?? []).length > 0) {
-    return fail(
-      "Workflow ini sedang dipakai oleh request approval yang masih ditinjau. Selesaikan atau batalkan request tersebut sebelum mengubah step.",
-    );
-  }
-  const { error } = await supabase
-    .from("approval_steps")
-    .update({
-      assignee_role: parsed.data.assigneeRole,
-      assignee_user_id: parsed.data.assigneeUserId,
-    })
-    .eq("id", parsed.data.stepId);
-  if (error) return fail(dbErrorMessage(error, "Gagal menyimpan penugasan step"));
-  await logActivity(supabase, {
-    workspaceId: parsed.data.workspaceId,
-    actorUserId: user.id,
-    entityType: "approval_step",
-    entityId: parsed.data.stepId,
-    action: "approval_step_assigned",
-    before: {
-      assignee_role: step.assignee_role,
-      assignee_user_id: step.assignee_user_id,
-    },
-    after: {
-      assignee_role: parsed.data.assigneeRole,
-      assignee_user_id: parsed.data.assigneeUserId,
-    },
+    return fail(!supabase ? "Anda harus masuk dulu." : SUPABASE_NOT_CONFIGURED_ID);
+  // Batch S-6 (F-08): penugasan step + guard F-03/F-08 + jejak audit kini
+  // ditegakkan di DB oleh RPC assign_workflow_step (satu-satunya sumber
+  // kebenaran; peran yang boleh tetap owner/admin/manager). TS hanya
+  // memanggil RPC dan memetakan hasilnya ke pesan Indonesia yang sama.
+  const { data, error } = await supabase.rpc("assign_workflow_step", {
+    p_workspace_id: parsed.data.workspaceId,
+    p_step_id: parsed.data.stepId,
+    p_assignee_role: parsed.data.assigneeRole,
+    p_assignee_user_id: parsed.data.assigneeUserId,
   });
+  if (error) return fail(dbErrorMessage(error, "Gagal menyimpan penugasan step"));
+  const result = rpcResult(data);
+  if (!result?.ok) return fail(result?.message ?? "Gagal menyimpan penugasan step");
   revalidateApproval();
   return ok("Penugasan step workflow disimpan.");
 }

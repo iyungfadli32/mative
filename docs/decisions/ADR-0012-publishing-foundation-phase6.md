@@ -7,7 +7,7 @@
   Dok 08 §5/§6/§9, Dok 11 §6, Dok 12 Phase 6. Keputusan #3 (dikunci Tuan
   2026-11-19 01:52 WIB) sudah menyelesaikan integrasi pertama: **manual-only
   di MVP, adapter DISABLED**. ADR ini menuangkan keputusan itu ke implementasi
-  + mengunci default ASUMSI-6.x agar Phase 6 bisa dibangun tanpa bertanya lagi.
+  - mengunci default ASUMSI-6.x agar Phase 6 bisa dibangun tanpa bertanya lagi.
 
 ## 1. Manual-only — tidak ada adapter provider (Keputusan #3)
 
@@ -16,7 +16,7 @@
   bukan sebagai implementasi palsu, bukan sebagai stub diam-diam.
 - Satu-satunya jalan menuju `Published` di fase ini adalah **konfirmasi
   manual eksplisit** (actor + waktu + URL bukti, `confirmation_source =
-  'manual_user_confirmation'`) — Dok 08 §9.
+'manual_user_confirmation'`) — Dok 08 §9.
 - Bila ada yang meminta aksi provider (API `POST .../publish` atau kode
   yang memanggil adapter), jawabannya adalah `501 UNSUPPORTED_CAPABILITY`
   dengan pesan jelas — bukan galat generik, bukan diam-diam.
@@ -50,19 +50,19 @@
 
 ### Tabel transisi job (ditegakkan di RPC, diuji pgTAP 06)
 
-| Dari | Ke | Syarat |
-| ---- | -- | ------ |
-| — | `ready` | Buat job tanpa `scheduled_at`, preflight lolos |
-| — | `scheduled_locally` | Buat job dengan `scheduled_at` (masa depan), preflight lolos |
-| `ready` / `scheduled_locally` | `sending` | Claim oleh worker lokal (lease 5 menit) |
-| `sending` | `needs_manual_action` | Proses: tidak ada provider → serahkan ke manual (handoff) |
-| `sending` | `failed` | Proses: galat transient yang diketahui |
-| `needs_manual_action` | `ready` / `scheduled_locally` | Preflight ulang lolos (ASUMSI-6.1; via proses/periksa-ulang) |
-| `failed` | `ready` | Retry eksplisit, error transient, percobaan < 3 (ASUMSI-6.3) |
-| `ready` / `scheduled_locally` / `needs_manual_action` / `failed` | `cancelled` | Batal eksplisit + alasan wajib |
-| `ready` / `scheduled_locally` / `needs_manual_action` | `published` | Konfirmasi manual (URL + waktu + actor) |
-| `sending` | — (ditolak) | Cancel dari `sending` ditolak selama lease aktif |
-| `published` / `cancelled` | — (terminal) | Tidak ada transisi keluar |
+| Dari                                                             | Ke                            | Syarat                                                       |
+| ---------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------ |
+| —                                                                | `ready`                       | Buat job tanpa `scheduled_at`, preflight lolos               |
+| —                                                                | `scheduled_locally`           | Buat job dengan `scheduled_at` (masa depan), preflight lolos |
+| `ready` / `scheduled_locally`                                    | `sending`                     | Claim oleh worker lokal (lease 5 menit)                      |
+| `sending`                                                        | `needs_manual_action`         | Proses: tidak ada provider → serahkan ke manual (handoff)    |
+| `sending`                                                        | `failed`                      | Proses: galat transient yang diketahui                       |
+| `needs_manual_action`                                            | `ready` / `scheduled_locally` | Preflight ulang lolos (ASUMSI-6.1; via proses/periksa-ulang) |
+| `failed`                                                         | `ready`                       | Retry eksplisit, error transient, percobaan < 3 (ASUMSI-6.3) |
+| `ready` / `scheduled_locally` / `needs_manual_action` / `failed` | `cancelled`                   | Batal eksplisit + alasan wajib                               |
+| `ready` / `scheduled_locally` / `needs_manual_action`            | `published`                   | Konfirmasi manual (URL + waktu + actor)                      |
+| `sending`                                                        | — (ditolak)                   | Cancel dari `sending` ditolak selama lease aktif             |
+| `published` / `cancelled`                                        | — (terminal)                  | Tidak ada transisi keluar                                    |
 
 ## 3. ASUMSI-6.1 — Transisi keluar `needs_manual_action` (DIADOPSI)
 
@@ -80,7 +80,7 @@ Unik per `placement_id` + `scheduled_at` (UTC). Format kunci:
 `pub:<placement_id>:<scheduled_at ISO atau 'immediate'>` (job tanpa
 jadwal memakai `'immediate'` — jadi hanya satu job aktif tanpa jadwal
 per placement). **Penyempurnaan terhadap teks rencana:** indeks unik
-bersifat *partial* — hanya berlaku untuk job yang statusnya BUKAN
+bersifat _partial_ — hanya berlaku untuk job yang statusnya BUKAN
 `cancelled`. Alasan: job yang dibatalkan tidak pernah beraksi, jadi
 slot waktunya harus bisa dijadwalkan ulang; tanpa pengecualian ini,
 batal + jadwal-ulang di slot yang sama menjadi jalan buntu. Duplikat
@@ -117,16 +117,16 @@ Tombol hanya tampil bila URL resmi platform diketahui; bila tidak
 diketahui, tombol **tidak tampil** (bukan tampil tetapi mati). Daftar
 resmi yang dikunci fase ini:
 
-| Platform | URL resmi |
-| -------- | --------- |
-| instagram | https://www.instagram.com |
-| tiktok | https://www.tiktok.com |
-| youtube | https://studio.youtube.com |
-| facebook | https://www.facebook.com |
-| linkedin | https://www.linkedin.com |
-| x | https://x.com |
-| threads | https://www.threads.net |
-| other | — (tidak ada tombol) |
+| Platform  | URL resmi                  |
+| --------- | -------------------------- |
+| instagram | https://www.instagram.com  |
+| tiktok    | https://www.tiktok.com     |
+| youtube   | https://studio.youtube.com |
+| facebook  | https://www.facebook.com   |
+| linkedin  | https://www.linkedin.com   |
+| x         | https://x.com              |
+| threads   | https://www.threads.net    |
+| other     | — (tidak ada tombol)       |
 
 Tidak ada URL yang ditebak. Bila platform belum ada di daftar, tombol
 tidak tampil.
@@ -150,23 +150,23 @@ Preflight (`publishing_preflight`, SQL, dipanggil RPC buat-job dan
 proses) memblokir pembuatan job bila salah satu gagal — dengan kode
 spesifik, bukan gagal diam-diam:
 
-| Pemeriksaan | Blokir bila | Kode |
-| ----------- | ----------- | ---- |
-| Keanggotaan + peran | Bukan member aktif / peran tanpa `schedule_publish` | `FORBIDDEN` |
-| Brand scope | Brand placement di luar scope pemanggil | `FORBIDDEN` |
-| Approval | Versi konten **terbaru** belum punya request approval internal `approved` | `APPROVAL_REQUIRED` |
-| Approval basi | Request approved menunjuk versi lama (ada versi konten lebih baru) | `APPROVAL_STALE` |
-| Sudah terbit | Placement sudah punya `published_posts` | `ALREADY_PUBLISHED` |
-| Zona waktu | `timezone` placement bukan IANA valid | `TIMEZONE_INVALID` |
-| Jadwal | `scheduled_at` di masa lalu | `SCHEDULE_PAST` |
-| Duplikat | Job aktif untuk placement + waktu yang sama sudah ada | `DUPLICATE_JOB` |
+| Pemeriksaan         | Blokir bila                                                               | Kode                |
+| ------------------- | ------------------------------------------------------------------------- | ------------------- |
+| Keanggotaan + peran | Bukan member aktif / peran tanpa `schedule_publish`                       | `FORBIDDEN`         |
+| Brand scope         | Brand placement di luar scope pemanggil                                   | `FORBIDDEN`         |
+| Approval            | Versi konten **terbaru** belum punya request approval internal `approved` | `APPROVAL_REQUIRED` |
+| Approval basi       | Request approved menunjuk versi lama (ada versi konten lebih baru)        | `APPROVAL_STALE`    |
+| Sudah terbit        | Placement sudah punya `published_posts`                                   | `ALREADY_PUBLISHED` |
+| Zona waktu          | `timezone` placement bukan IANA valid                                     | `TIMEZONE_INVALID`  |
+| Jadwal              | `scheduled_at` di masa lalu                                               | `SCHEDULE_PAST`     |
+| Duplikat            | Job aktif untuk placement + waktu yang sama sudah ada                     | `DUPLICATE_JOB`     |
 
 Peringatan (tidak memblokir, tampil di checklist):
 
-| Pemeriksaan | Peringatan |
-| ----------- | --------- |
+| Pemeriksaan      | Peringatan                                                             |
+| ---------------- | ---------------------------------------------------------------------- |
 | Koneksi provider | "Belum ada koneksi → manual" (di fase ini SELALU — tidak ada provider) |
-| Format media | `platform_format` kosong — format belum diisi, bisa dilengkapi manual |
+| Format media     | `platform_format` kosong — format belum diisi, bisa dilengkapi manual  |
 
 **Keputusan yang dicatat jujur:** approval yang diperiksa preflight
 adalah approval **content version** (target_type `content_item`) —
@@ -244,3 +244,17 @@ sesungguhnya di RPC + RLS, `can()` hanya cermin.
   (R5.1 tetap berlaku — `set_visual_order` tidak disentuh).
 - Mengubah CHECK `content_placements_remote_post_id_null_check` (0007)
   — lihat §1. Tidak ada perubahan pada migrasi 0001–0019.
+
+## Batch S-6 (S-1) — KEPUTUSAN TERCATAT: tidak ada cron/worker
+
+- Aplikasi TIDAK memiliki cron/worker/penjadwal yang berjalan. Job publishing
+  hanya diproses saat seseorang membuka halaman `/publishing` (atau memanggil
+  `process_publishing_jobs`), dan tidak ada pengingat aktif di luar itu.
+- Yang diimplementasikan di sisi kode (Batch S-6): peringatan bila RPC
+  `process_publishing_jobs` gagal saat halaman publishing dimuat, kartu
+  "Perlu perhatian" di dashboard, dan badge jumlah job yang perlu perhatian
+  di sidebar (menghitung job `failed` / `needs_manual_action` / jatuh tempo /
+  segera jatuh tempo).
+- Worker terjadwal (cron) TETAP DIBUTUHKAN agar job jatuh tempo diproses dan
+  pengingat terkirim tanpa menunggu kunjungan halaman. Itu di luar cakupan
+  batch ini dan belum diimplementasikan — jangan dianggap sudah ada.

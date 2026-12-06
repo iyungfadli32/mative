@@ -8,7 +8,7 @@
 import Link from "next/link";
 import { formatInTimezone } from "@/lib/time";
 import type { PublishingJobRow } from "../types";
-import { isJobDueSoon, isJobOverdue, openPlatformUrl } from "../utils";
+import { getAttentionJobs, openPlatformUrl } from "../utils";
 import { PUBLISHING_REMINDER_WINDOW_HOURS } from "../constants";
 import { PublishingStatusBadge } from "./StatusBadge";
 import { ProcessQueueForm } from "./JobActionForms";
@@ -31,6 +31,14 @@ function JobCard({ job }: { job: PublishingJobRow }) {
         {job.placement?.channel_account ? ` · ${job.placement.channel_account}` : ""}
         {job.placement?.platform_format ? ` · ${job.placement.platform_format}` : ""}
       </p>
+      {job.placement?.platform_caption ? (
+        <p className="text-sm text-[var(--mt-text-muted)]">
+          Caption: {job.placement.platform_caption}
+        </p>
+      ) : null}
+      {job.assignee_name ? (
+        <p className="text-sm text-[var(--mt-text-muted)]">Penanggung jawab: {job.assignee_name}</p>
+      ) : null}
       <p className="text-sm">
         Jadwal:{" "}
         {job.scheduled_at
@@ -43,8 +51,7 @@ function JobCard({ job }: { job: PublishingJobRow }) {
         </p>
       ) : null}
       <p className="text-sm text-[var(--mt-text-muted)]">
-        Percobaan: {job.attempt_count} · Dibuat{" "}
-        {formatInTimezone(job.created_at, job.timezone)}
+        Percobaan: {job.attempt_count} · Dibuat {formatInTimezone(job.created_at, job.timezone)}
       </p>
       <div className="flex flex-wrap gap-3">
         <Link
@@ -77,13 +84,7 @@ export function PublishingQueue({
   jobs: PublishingJobRow[];
   canManage: boolean;
 }) {
-  const attention = jobs.filter(
-    (job) =>
-      job.status === "needs_manual_action" ||
-      job.status === "failed" ||
-      isJobOverdue(job) ||
-      isJobDueSoon(job, PUBLISHING_REMINDER_WINDOW_HOURS),
-  );
+  const attention = getAttentionJobs(jobs);
   return (
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-3">
@@ -108,15 +109,15 @@ export function PublishingQueue({
         </div>
         {canManage ? (
           <p className="text-sm text-[var(--mt-text-muted)]">
-            Antrean juga diproses otomatis saat halaman ini dimuat (worker lokal Phase 6 — job
-            jatuh tempo diserahkan ke aksi manual). Tombol di atas menjalankan pemrosesan ulang
-            tanpa memuat ulang halaman.
+            Antrean juga diproses otomatis saat halaman ini dimuat (worker lokal Phase 6 — job jatuh
+            tempo diserahkan ke aksi manual). Tombol di atas menjalankan pemrosesan ulang tanpa
+            memuat ulang halaman.
           </p>
         ) : null}
         {jobs.length === 0 ? (
           <p className="text-sm text-[var(--mt-text-muted)]">
-            Belum ada job publikasi di workspace ini. Buat job dari placement yang sudah
-            disetujui di halaman konten.
+            Belum ada job publikasi di workspace ini. Buat job dari placement yang sudah disetujui
+            di halaman konten.
           </p>
         ) : (
           <div className="flex flex-col gap-3">
