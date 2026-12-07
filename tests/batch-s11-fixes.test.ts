@@ -16,8 +16,8 @@ function exists(rel: string): boolean {
 describe("batch S-11: S-1 health check memeriksa database", () => {
   const health = src("app/api/health/route.ts");
 
-  it("melakukan head request ringan ke PostgREST dengan timeout singkat", () => {
-    expect(health).toContain("/rest/v1/workspaces");
+  it("memeriksa endpoint health GoTrue dengan timeout singkat", () => {
+    expect(health).toContain("/auth/v1/health");
     expect(health).toContain("AbortSignal.timeout");
     expect(health).toContain('export const dynamic = "force-dynamic"');
   });
@@ -28,11 +28,10 @@ describe("batch S-11: S-1 health check memeriksa database", () => {
     expect(health).toContain('"unconfigured"');
   });
 
-  it("membedakan kunci tidak valid (401) dari database yang menjawab (403/404)", () => {
-    expect(health).toContain('"unauthorized"');
-    expect(health).toContain("401");
-    expect(health).toContain("403");
-    expect(health).toContain("404");
+  it("menilai 4xx sebagai layanan menjawab, hanya 5xx sebagai gangguan", () => {
+    // 4xx (mis. 401) berarti gateway Supabase menjawab, bukan outage.
+    expect(health).toContain("res.status >= 500");
+    expect(health).not.toContain("unauthorized");
   });
 
   it("mengirim hanya header apikey tanpa Bearer", () => {
