@@ -22,7 +22,7 @@ function migrationFiles(): Array<{ name: string; sql: string }> {
 }
 
 describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
-  it("memiliki 47 migrasi berversi berurutan 0001—0047", () => {
+  it("memiliki 48 migrasi berversi berurutan 0001—0048", () => {
     const files = migrationFiles();
     expect(files.map((f) => f.name)).toEqual([
       "0001_profiles.sql",
@@ -72,6 +72,7 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       "0045_batch_s8_fixes.sql",
       "0046_fix_is_ws_member_overload.sql",
       "0047_add_ai_generations_error_message.sql",
+      "0048_drop_obsolete_update_content_item_overload.sql",
     ]);
   });
 
@@ -149,6 +150,11 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       if (name === "0047_add_ai_generations_error_message.sql") {
         continue;
       }
+      // 0048 hanya menghapus overload lama sebuah fungsi RPC (tanpa tabel/fungsi/policy
+      // baru; RLS dan policy tabel tidak berubah).
+      if (name === "0048_drop_obsolete_update_content_item_overload.sql") {
+        continue;
+      }
       if (!/create table/i.test(sql)) {
         expect(sql, `${name} harus menulis ulang policy`).toMatch(/create policy/i);
         continue;
@@ -175,7 +181,8 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
         name === "0023_ai_generations_select_policy_fix.sql" ||
         name === "0039_batch_s4_version_lock.sql" ||
         name === "0044_batch_s7_invitation_pending_unique.sql" ||
-        name === "0047_add_ai_generations_error_message.sql"
+        name === "0047_add_ai_generations_error_message.sql" ||
+        name === "0048_drop_obsolete_update_content_item_overload.sql"
       )
         continue;
       expect(sql, `${name} harus revoke grant default`).toMatch(/revoke all on/i);

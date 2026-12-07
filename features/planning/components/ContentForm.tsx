@@ -22,6 +22,7 @@ export function ContentForm({
   audiences,
   initial,
   initialVersion,
+  baseVersion,
   prefillDueAt,
   action,
   submitLabel,
@@ -44,6 +45,7 @@ export function ContentForm({
   } | null;
   action: (prev: PlanningActionResult, formData: FormData) => Promise<PlanningActionResult>;
   submitLabel: string;
+  baseVersion?: number;
 }) {
   // S-6: brand terpilih mengendalikan opsi pilar (pilar brand lain disembunyikan).
   const [selectedBrandId, setSelectedBrandId] = useState(initial?.brand_id ?? "");
@@ -58,6 +60,9 @@ export function ContentForm({
     <form action={formAction} className="flex flex-col gap-4">
       <input type="hidden" name="workspaceId" value={workspaceId} />
       {initial ? <input type="hidden" name="contentItemId" value={initial.id} /> : null}
+      {initial && baseVersion !== undefined ? (
+        <input type="hidden" name="baseVersion" value={baseVersion} />
+      ) : null}
       {/* Select brand di-disable saat edit (brand tak bisa diubah), tapi
           kontrol disabled TIDAK ikut terkirim — tanpa input tersembunyi
           ini brandId null dan validasi update selalu gagal ("expected

@@ -755,6 +755,9 @@ export async function updateContentAction(
     changeSummary: formData.get("changeSummary") ?? "",
   });
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Data tidak valid.");
+  const baseVersionRaw = formData.get("baseVersion");
+  const baseVersion =
+    baseVersionRaw === null || baseVersionRaw === "" ? null : Number(baseVersionRaw);
   const { supabase, user } = await requireUser();
   if (!supabase || !user)
     return fail(supabase ? "Anda harus masuk dulu." : SUPABASE_NOT_CONFIGURED_ID);
@@ -800,6 +803,7 @@ export async function updateContentAction(
     p_creative_notes: parsed.data.creativeNotes || null,
     p_brief_snapshot: latestVersion?.brief_snapshot ?? {},
     p_change_summary: parsed.data.changeSummary,
+    p_base_version: baseVersion,
   });
   if (error) return fail(dbErrorMessage(error, "Gagal menyimpan perubahan"));
   const result = data as { ok: boolean; message?: string; version_number?: number } | null;

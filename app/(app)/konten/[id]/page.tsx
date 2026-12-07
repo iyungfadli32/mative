@@ -366,6 +366,7 @@ async function OverviewTab({
                 audiences={audiences.data}
                 initial={item}
                 initialVersion={latestVersion}
+                baseVersion={latestVersion?.version_number ?? 0}
                 action={updateContentAction}
                 submitLabel="Simpan sebagai versi baru"
               />
