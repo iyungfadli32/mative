@@ -24,6 +24,12 @@ type DatabaseStatus = "ok" | "unauthorized" | "unconfigured" | "error";
  * - 403/404: Postgres menjawab — anon memang tidak boleh membaca tabel
  *   (403) atau tabel tidak ada (404) — database tetap hidup.
  * - 5xx / galat jaringan / timeout: database tidak terjangkau.
+ *
+ * Hanya header `apikey` yang dikirim (tanpa `Authorization: Bearer`):
+ * kunci publishable bukan JWT sehingga ditolak gateway bila dikirim
+ * sebagai Bearer (401 palsu padahal kunci valid — live membuktikannya:
+ * login + tulis PostgREST berhasil). Tanpa Bearer, kunci valid dijawab
+ * 403 dan kunci salah dijawab 401.
  */
 async function checkDatabase(): Promise<DatabaseStatus> {
   const baseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
@@ -33,10 +39,7 @@ async function checkDatabase(): Promise<DatabaseStatus> {
   }
   try {
     const res = await fetch(`${baseUrl.replace(/\/$/, "")}/rest/v1/workspaces?select=id&limit=0`, {
-      headers: {
-        apikey: publicKey,
-        Authorization: `Bearer ${publicKey}`,
-      },
+      headers: { apikey: publicKey },
       signal: AbortSignal.timeout(HEALTH_DB_TIMEOUT_MS),
     });
     if (res.ok) return "ok";

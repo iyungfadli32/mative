@@ -35,6 +35,13 @@ describe("batch S-11: S-1 health check memeriksa database", () => {
     expect(health).toContain("404");
   });
 
+  it("mengirim hanya header apikey tanpa Bearer", () => {
+    // Kunci publishable (bukan JWT) sebagai Bearer memberi 401 palsu di
+    // live padahal kunci valid; apikey saja sudah cukup untuk peran anon.
+    expect(health).toContain("headers: { apikey: publicKey }");
+    expect(health).not.toContain("Bearer ${publicKey}");
+  });
+
   it("tidak memakai service key dan tidak menyebut URL Supabase", () => {
     expect(health).not.toContain("service_role");
     expect(health).not.toContain("supabaseUrl");
