@@ -15,12 +15,12 @@ select is(
 );
 
 select is(
-  (select p.pronargs
+  (select p.pronargs::bigint
      from pg_proc p
      join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public'
       and p.proname = 'update_content_item_with_version'),
-  17,
+  17::bigint,
   'overload yang tersisa punya 17 parameter (termasuk p_base_version)'
 );
 
