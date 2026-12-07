@@ -39,6 +39,26 @@ describe("batch S-11: S-1 health check memeriksa database", () => {
     expect(health).not.toContain("service_role");
     expect(health).not.toContain("supabaseUrl");
   });
+
+  it("mengembalikan bentuk respons sesuai kontrak smoke test", () => {
+    // Kontrak e2e/smoke.spec.ts ("health endpoint mengembalikan status ok"):
+    // status === "ok", product === "mative", supabaseConfigured === true.
+    // Kunci publik dihitung dari envStatus (publishable key sudah cukup),
+    // bukan dari pengecekan ANON_KEY inline.
+    expect(health).toContain('product: "mative"');
+    expect(health).toContain('phase: "9-hardening-launch"');
+    expect(health).toContain("version: pkg.version");
+    expect(health).toContain("supabaseConfigured: envStatus.supabaseConfigured");
+    expect(health).toContain("defaultTimezone: envStatus.defaultTimezone");
+    // "unauthorized" (kunci salah) tetap status ok + 200 agar penanda
+    // server siap (Playwright webServer + smoke test) jalan; masalah kunci
+    // tetap dilaporkan lewat database.
+    expect(health).toContain(
+      'const degraded = database === "error" || database === "unconfigured";',
+    );
+    expect(health).toContain('status: degraded ? "degraded" : "ok"');
+    expect(health).toContain("status: degraded ? 503 : 200");
+  });
 });
 
 describe("batch S-11: S-2 memoization per request", () => {

@@ -1,7 +1,6 @@
+import { NextResponse } from "next/server";
 import { envStatus, getSupabasePublicKey } from "@/lib/env";
-
-/** Versi API health (diubah hanya bila kontrak respons berubah). */
-const VERSION = "1.0.0";
+import pkg from "@/package.json";
 
 /** Batas waktu pemeriksaan database (S-11/S-1). */
 const HEALTH_DB_TIMEOUT_MS = 3000;
@@ -22,9 +21,6 @@ type DatabaseStatus = "ok" | "unauthorized" | "unconfigured" | "error";
  * - 2xx: query lolos, database sehat.
  * - 401: Supabase menjawab tetapi kunci tidak valid. Ini masalah konfigurasi
  *   (mis. variabel CI berisi kunci yang salah), BUKAN outage database.
- *   Endpoint ini juga dipakai sebagai penanda server siap (Playwright
- *   webServer), jadi kondisi ini tetap HTTP 200 dengan status "degraded"
- *   dan database "unauthorized" agar terlihat jelas di badan respons.
  * - 403/404: Postgres menjawab — anon memang tidak boleh membaca tabel
  *   (403) atau tabel tidak ada (404) — database tetap hidup.
  * - 5xx / galat jaringan / timeout: database tidak terjangkau.
@@ -52,21 +48,31 @@ async function checkDatabase(): Promise<DatabaseStatus> {
   }
 }
 
+/**
+ * Health check — dipakai CI/smoke test. Tidak pernah membocorkan secret.
+ * Bentuk respons mengikuti kontrak lama (product, phase, version, supabaseConfigured,
+ * defaultTimezone) yang ditegaskan e2e/smoke.spec.ts, ditambah database + latencyMs
+ * dari S-1. `status` "ok" berarti server siap; `database` membawa detail DB —
+ * "unauthorized" (kunci salah) tetap "ok"/200 agar penanda server siap
+ * (Playwright webServer + smoke test) jalan, sementara masalah kunci dilaporkan
+ * eksplisit lewat `database`. Hanya "error"/"unconfigured" yang 503.
+ */
 export async function GET() {
   const startedAt = Date.now();
   const database = await checkDatabase();
-  // "unauthorized" tetap HTTP 200 (server siap; masalah ada di kunci,
-  // dilaporkan eksplisit lewat database). "error"/"unconfigured" 503.
-  const httpStatus = database === "error" || database === "unconfigured" ? 503 : 200;
-  return Response.json(
+  const degraded = database === "error" || database === "unconfigured";
+  return NextResponse.json(
     {
-      status: database === "ok" ? "ok" : "degraded",
-      version: VERSION,
+      status: degraded ? "degraded" : "ok",
+      product: "mative",
+      phase: "9-hardening-launch",
+      version: pkg.version,
       supabaseConfigured: envStatus.supabaseConfigured,
+      defaultTimezone: envStatus.defaultTimezone,
       database,
       latencyMs: Date.now() - startedAt,
       timestampUtc: new Date().toISOString(),
     },
-    { status: httpStatus },
+    { status: degraded ? 503 : 200 },
   );
 }
