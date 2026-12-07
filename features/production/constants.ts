@@ -106,5 +106,5 @@ export const EDITOR_TAB_LABELS: Record<EditorTab, string> = {
   tasks: "Task",
   comments: "Komentar",
   versions: "Versi",
-  approval: "Approval",
+  approval: "Persetujuan",
 };

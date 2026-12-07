@@ -18,7 +18,7 @@ Siklus: PLAN → CREATE → COLLABORATE → APPROVE → PUBLISH → ANALYZE → 
 - RBAC dasar 9 role + matriks izin (Dok 06 §3); "limited" = lihat + edit yang ditugaskan saja.
 - Migrasi berversi + RLS untuk tabel fase ini + pgTAP tests (allow DAN deny).
 - Seed demo berlabel sample/demo (local/preview saja).
-- Dashboard/Command Center shell — KPI dari record nyata saja (0/empty state bila belum ada data).
+- Dasbor/Pusat Komando shell — KPI dari record nyata saja (0/empty state bila belum ada data).
 - Client portal dasar (P1-16): login portal untuk `viewer_client`, hanya resource yang dibagikan eksplisit.
 
 ## Yang sudah ada di Phase 2 (P2-01 s.d. P2-15 — LOLOS PENUH live 2026-11-19)
@@ -40,7 +40,7 @@ Siklus: PLAN → CREATE → COLLABORATE → APPROVE → PUBLISH → ANALYZE → 
 ## Yang sudah ada di Phase 4 (P4-01 s.d. P4-14 — kode selesai, gate lokal LOLOS; migrasi 0013–0014 BELUM diterapkan ke live)
 
 - Review & Approval: 4 tabel (approval_workflows, approval_steps, approval_requests, approval_decisions) + 16 policy RLS (migrasi `0013_approval_core.sql`) + 6 RPC transaksional + 5 trigger critical-change + guard `transition_content_item_status` (migrasi `0014_approval_transactions.sql`) + pgTAP `04_rls_phase4.sql` (64 asersi, verifier statis 51/51).
-- Approval Center (`/persetujuan` — 5 antrean: menunggu saya / semua tertunda / disetujui / minta revisi / ditolak), tab "Approval" ke-9 di editor konten, panel review klien di portal (`/portal/[shareId]` — komentar hanya bila workspace mengizinkan, default tidak boleh; komentar klien tidak pernah menjadi keputusan), API v1 (`GET /api/v1/approvals`, `GET /api/v1/approvals/[id]`, `POST /api/v1/approvals/[id]/decisions`).
+- Persetujuan (`/persetujuan` — 5 antrean: menunggu saya / semua tertunda / disetujui / minta revisi / ditolak), tab "Approval" ke-9 di editor konten, panel review klien di portal (`/portal/[shareId]` — komentar hanya bila workspace mengizinkan, default tidak boleh; komentar klien tidak pernah menjadi keputusan), API v1 (`GET /api/v1/approvals`, `GET /api/v1/approvals/[id]`, `POST /api/v1/approvals/[id]/decisions`).
 - Tes: unit 131/131, Playwright chromium smoke + visual + approval 38 lolos + 2 skip (@needs-db), visual QA 3 screenshot baru (`/persetujuan` × 1440/1024/390).
 - ADR-0010 + laporan `docs/phase-4-report.md` (bukti per langkah, defect keamanan yang diperbaiki, batas jujur, instruksi apply 0013–0014 ke live).
 

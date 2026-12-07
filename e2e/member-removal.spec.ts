@@ -29,7 +29,7 @@ async function signIn(page: import("@playwright/test").Page, email: string, pass
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Kata sandi").fill(password);
   await page.getByRole("button", { name: "Masuk" }).click();
-  await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible({
+  await expect(page.getByRole("heading", { name: "Pusat Komando" })).toBeVisible({
     timeout: 15000,
   });
 }

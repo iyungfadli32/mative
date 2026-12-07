@@ -50,7 +50,7 @@ async function signIn(page: import("@playwright/test").Page, email?: string, pas
   await page.getByLabel("Email").fill(e);
   await page.getByLabel("Kata sandi").fill(p);
   await page.getByRole("button", { name: "Masuk" }).click();
-  await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible({
+  await expect(page.getByRole("heading", { name: "Pusat Komando" })).toBeVisible({
     timeout: 15000,
   });
 }
@@ -186,7 +186,7 @@ async function approveV1(page: import("@playwright/test").Page, slug: string, wo
   await enableSelfApproval(page, workspaceId);
   await openContentDetail(page, slug, workspaceId);
   await walkToEditing(page);
-  await page.getByRole("tab", { name: "Approval" }).click();
+  await page.getByRole("tab", { name: "Persetujuan" }).click();
   await expect(page.getByText("Belum ada request approval aktif")).toBeVisible({
     timeout: 30000,
   });
@@ -381,9 +381,9 @@ test.describe("penerimaan Phase 6 — publishing manual @needs-db", () => {
 
     const workspaceId = await setupContent(page, slug);
 
-    // 0. Nyalakan gerbang client_review di Approval Center (default mati).
+    // 0. Nyalakan gerbang client_review di Persetujuan (default mati).
     await page.goto(withWorkspace("/persetujuan", workspaceId));
-    await expect(page.getByRole("heading", { name: "Approval Center" })).toBeVisible({ timeout: 30000 });
+    await expect(page.getByRole("heading", { name: "Persetujuan" })).toBeVisible({ timeout: 30000 });
     await page.locator('select[name="clientReviewEnabled"]').selectOption("true");
     await page.getByRole("button", { name: "Simpan pengaturan" }).click();
     await expect(page.getByText("Pengaturan approval disimpan.")).toBeVisible({
@@ -399,7 +399,7 @@ test.describe("penerimaan Phase 6 — publishing manual @needs-db", () => {
     // 2. Panel client review muncul (internal disetujui + gerbang aktif);
     //    ajukan konten untuk client review.
     await openContentDetail(page, slug, workspaceId);
-    await page.getByRole("tab", { name: "Approval" }).click();
+    await page.getByRole("tab", { name: "Persetujuan" }).click();
     await expect(
       page.getByText("Review internal sudah disetujui dan gerbang client_review aktif"),
     ).toBeVisible({ timeout: 30000 });

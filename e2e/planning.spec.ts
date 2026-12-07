@@ -25,7 +25,7 @@ async function signIn(page: import("@playwright/test").Page) {
   // Supabase Auth + render dashboard; di bawah 2 worker paralel
   // kadang melebihi 5 dtk (defect tes e2e 2026-11-19 — flaky, bukan
   // defect aplikasi; login sendiri terbukti berhasil berulang kali).
-  await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible({
+  await expect(page.getByRole("heading", { name: "Pusat Komando" })).toBeVisible({
     timeout: 15000,
   });
 }
@@ -287,7 +287,7 @@ test.describe("penerimaan Phase 2 — planning core @needs-db", () => {
     await page.goto("/kalender");
     await expect(page.getByRole("heading", { name: "Kalender" })).toBeVisible({ timeout: 30000 });
     await page.goto("/board");
-    await expect(page.getByRole("heading", { name: "Board Produksi" })).toBeVisible({
+    await expect(page.getByRole("heading", { name: "Papan Produksi" })).toBeVisible({
       timeout: 30000,
     });
     await expect(page.getByText(`Konten E2E ${slug}`).first()).toBeVisible();
@@ -335,7 +335,7 @@ test.describe("perbaikan kritis planning (b) K-1 / K-2 / K-3 @needs-db", () => {
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Kata sandi").fill(password);
     await page.getByRole("button", { name: "Masuk" }).click();
-    await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible({
+    await expect(page.getByRole("heading", { name: "Pusat Komando" })).toBeVisible({
       timeout: 15000,
     });
   }
@@ -519,7 +519,7 @@ test.describe("perbaikan kritis planning (b) K-1 / K-2 / K-3 @needs-db", () => {
     await signInAs(page, email2, password2);
     await page.goto(`/undangan/${token}`);
     await page.getByRole("button", { name: "Terima undangan" }).click();
-    await expect(page.getByRole("link", { name: "Ke Command Center →" })).toBeVisible({
+    await expect(page.getByRole("link", { name: "Ke Pusat Komando →" })).toBeVisible({
       timeout: 30000,
     });
 
@@ -576,7 +576,7 @@ test.describe("smoke — halaman perencanaan (tanpa login)", () => {
       ["/ide", "Ide"],
       ["/konten", "Konten"],
       ["/kalender", "Kalender"],
-      ["/board", "Board Produksi"],
+      ["/board", "Papan Produksi"],
       ["/cari", "Pencarian"],
     ];
     for (const [href, heading] of pages) {
@@ -589,7 +589,7 @@ test.describe("smoke — halaman perencanaan (tanpa login)", () => {
   test("sidebar menampilkan tautan perencanaan yang aktif", async ({ page }) => {
     await page.goto("/dashboard");
     // Mobile: sidebar disembunyikan < md SESUAI DESAIN (Dok 02 §2) — periksa
-    // navigasi bawah ("Kalender") + halaman /lainnya ("Board Produksi",
+    // navigasi bawah ("Kalender") + halaman /lainnya ("Papan Produksi",
     // "Konten") sebagai gantinya.
     if (test.info().project.name === "mobile") {
       const bottomNav = page.getByRole("navigation", { name: "Navigasi bawah" });
@@ -599,14 +599,14 @@ test.describe("smoke — halaman perencanaan (tanpa login)", () => {
       // dilingkupi ke <main> supaya tautan sidebar tersembunyi tidak ikut
       // tercocok.
       await expect(
-        page.getByRole("main").getByRole("link", { name: /^Board Produksi/ }),
+        page.getByRole("main").getByRole("link", { name: /^Papan Produksi/ }),
       ).toBeVisible();
       await expect(page.getByRole("main").getByRole("link", { name: /^Konten / })).toBeVisible();
       return;
     }
     await expect(page.getByRole("link", { name: "Kalender", exact: true }).first()).toBeVisible();
     await expect(
-      page.getByRole("link", { name: "Board Produksi", exact: true }).first(),
+      page.getByRole("link", { name: "Papan Produksi", exact: true }).first(),
     ).toBeVisible();
     await expect(page.getByRole("link", { name: "Konten", exact: true }).first()).toBeVisible();
   });

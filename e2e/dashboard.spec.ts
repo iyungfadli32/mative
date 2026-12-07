@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 /**
- * Spek regresi Phase 9 — dashboard / Command Center.
+ * Spek regresi Phase 9 — dashboard / Pusat Komando.
  * Regresi: dashboard MENGABAIKAN ?workspace= dan selalu menampilkan KPI
  * + nama workspace TERTUA (workspaces[0]) — terbukti 20 Nov 2026 lewat
  * probe Playwright (?workspace=ws-p7-a72 tetap menampilkan KPI 5/0/0/0/2
@@ -26,7 +26,7 @@ async function signIn(page: import("@playwright/test").Page) {
   await page.getByLabel("Email").fill(process.env.E2E_TEST_EMAIL as string);
   await page.getByLabel("Kata sandi").fill(process.env.E2E_TEST_PASSWORD as string);
   await page.getByRole("button", { name: "Masuk" }).click();
-  await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible({
+  await expect(page.getByRole("heading", { name: "Pusat Komando" })).toBeVisible({
     timeout: 30000,
   });
 }
@@ -110,7 +110,7 @@ test.describe("dashboard — menghormati ?workspace=", () => {
     // workspace tertua (bukan 1) — itulah regresi yang ditangkap tes ini.
     const dashUrl = wsId ? `/dashboard?workspace=${wsId}` : "/dashboard";
     await page.goto(dashUrl);
-    await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Pusat Komando" })).toBeVisible();
     // Nama workspace di daftar "Workspace Anda" (terlihat di desktop + mobile;
     // nama di sidebar tersembunyi di mobile sehingga jangan asersi global).
     const wsSection = page.getByRole("heading", { name: "Workspace Anda" }).locator("..");
@@ -176,7 +176,7 @@ test.describe("dashboard — menghormati ?workspace=", () => {
     await page.getByRole("link", { name: `Konten P9 ${slug}` }).click();
     await expect(page.getByRole("heading", { name: `Konten P9 ${slug}` })).toBeVisible();
     await walkToEditing(page);
-    await page.getByRole("tab", { name: "Approval" }).click();
+    await page.getByRole("tab", { name: "Persetujuan" }).click();
     await expect(page.getByText("Belum ada request approval aktif")).toBeVisible({
       timeout: 30000,
     });
@@ -195,11 +195,11 @@ test.describe("dashboard — menghormati ?workspace=", () => {
     // menampilkan judul konten yang diajukan (bukan empty state).
     const dashUrl = wsId ? `/dashboard?workspace=${wsId}` : "/dashboard";
     await page.goto(dashUrl);
-    await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Pusat Komando" })).toBeVisible();
     await expect(page.getByLabel("Menunggu persetujuan: 1")).toBeVisible({ timeout: 30000 });
     const panel = page.getByRole("heading", { name: "Antrean persetujuan" }).locator("..");
     await expect(panel.getByText(`Konten P9 ${slug}`)).toBeVisible({ timeout: 30000 });
     await expect(panel.getByText("Belum ada yang menunggu persetujuan")).toHaveCount(0);
-    await expect(panel.getByText("Lihat semua di Approval Center →")).toBeVisible();
+    await expect(panel.getByText("Lihat semua di Persetujuan →")).toBeVisible();
   });
 });

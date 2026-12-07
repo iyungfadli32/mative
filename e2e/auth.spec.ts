@@ -28,7 +28,7 @@ test.describe("critical flow — auth + workspace @needs-db", () => {
     // e2e 2026-11-19 yang sama seperti di planning.spec.ts — flaky, bukan
     // defect aplikasi; terbukti 20 Nov 2026: tombol Masuk masih pending
     // saat expect 5 dtk habis, rerun Chromium lolos).
-    await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible({
+    await expect(page.getByRole("heading", { name: "Pusat Komando" })).toBeVisible({
       timeout: 15000,
     });
 
@@ -51,7 +51,7 @@ test.describe("critical flow — auth + workspace @needs-db", () => {
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Kata sandi").fill(password);
     await page.getByRole("button", { name: "Masuk" }).click();
-    await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible({
+    await expect(page.getByRole("heading", { name: "Pusat Komando" })).toBeVisible({
       timeout: 15000,
     });
     await page.goto("/pengaturan/anggota");

@@ -30,7 +30,7 @@ export default async function PengaturanOrganisasiPage() {
       <h1 className="text-2xl font-bold">Organisasi &amp; Workspace</h1>
       <p className="mt-1 text-sm text-[var(--mt-text-muted)]">
         Buat organisasi, lalu workspace di dalamnya. Beralih workspace dilakukan dari daftar
-        workspace Anda di Command Center.
+        workspace Anda di Pusat Komando.
       </p>
       <div className="mt-6">
         <OrganisasiClient organizations={organizations} />

@@ -24,7 +24,7 @@ export type ApprovalCenterRow = {
 };
 
 /**
- * Approval Center — client (P4-08/P4-09).
+ * Persetujuan — client (P4-08/P4-09).
  * Tab antrean (M4.1) + kartu request (thumbnail diganti judul + versi —
  * konten belum punya thumbnail di MVP) + form keputusan inline.
  * Form keputusan tetap mounted setelah aksi (pelajaran e2e Phase 3).

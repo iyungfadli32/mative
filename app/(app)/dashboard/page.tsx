@@ -19,10 +19,10 @@ import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { QueryErrorBanner } from "@/components/ui/QueryErrorBanner";
 
-export const metadata = { title: "Dashboard" };
+export const metadata = { title: "Pusat Komando" };
 
 /**
- * Dashboard / Command Center shell — P1-13 (Dok 02 §3).
+ * Dasbor / Pusat Komando shell — P1-13 (Dok 02 §3).
  * KPI dari record nyata SAJA; Phase 2: dihitung dari content_items +
  * placements nyata (0 + empty state bila belum ada data).
  * Panel tugas/antrean persetujuan/milestone campaign: empty state dengan aksi berikutnya.
@@ -104,7 +104,7 @@ export default async function DashboardPage({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-[var(--mt-text)] md:text-3xl">Command Center</h1>
+          <h1 className="text-2xl font-bold text-[var(--mt-text)] md:text-3xl">Pusat Komando</h1>
           <p className="mt-1 text-sm text-[var(--mt-text-muted)]">
             {formatDateOnly(new Date().toISOString())} · {timezoneLabel()} ·{" "}
             {user
@@ -265,7 +265,7 @@ export default async function DashboardPage({
                   href={`/persetujuan?workspace=${active?.workspace.id}`}
                   className="font-medium text-[var(--mt-teal-700)] underline"
                 >
-                  Lihat semua di Approval Center →
+                  Lihat semua di Persetujuan →
                 </Link>
               </p>
             ) : null}

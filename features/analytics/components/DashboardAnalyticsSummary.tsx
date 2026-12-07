@@ -1,5 +1,5 @@
 /**
- * Ringkasan analytics kecil di Command Center — (P7-03).
+ * Ringkasan analytics kecil di Pusat Komando — (P7-03).
  * Hanya angka dari record nyata (snapshot impor); "belum terhubung" bila
  * belum ada snapshot. Komponen ini TIDAK dirender untuk viewer_client
  * (diputuskan pemanggil lewat can(view_analytics)).

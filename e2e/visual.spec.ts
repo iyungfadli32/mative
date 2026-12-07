@@ -24,7 +24,7 @@ for (const vp of VIEWPORTS) {
   test(`visual — dashboard shell @ ${vp.name}`, async ({ page }) => {
     await page.setViewportSize({ width: vp.width, height: vp.height });
     await page.goto("/dashboard");
-    await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Pusat Komando" })).toBeVisible();
     await page.screenshot({ path: `docs/visual-qa/dashboard-${vp.name}.png`, fullPage: true });
   });
 
@@ -47,7 +47,7 @@ for (const vp of VIEWPORTS) {
   test(`visual — board (belum masuk) @ ${vp.name}`, async ({ page }) => {
     await page.setViewportSize({ width: vp.width, height: vp.height });
     await page.goto("/board");
-    await expect(page.getByRole("heading", { name: "Board Produksi" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Papan Produksi" })).toBeVisible();
     await page.screenshot({ path: `docs/visual-qa/board-${vp.name}.png`, fullPage: true });
   });
 
@@ -61,7 +61,7 @@ for (const vp of VIEWPORTS) {
   test(`visual — approval center (belum masuk) @ ${vp.name}`, async ({ page }) => {
     await page.setViewportSize({ width: vp.width, height: vp.height });
     await page.goto("/persetujuan");
-    await expect(page.getByRole("heading", { name: "Approval Center" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Persetujuan" })).toBeVisible();
     await page.screenshot({ path: `docs/visual-qa/persetujuan-${vp.name}.png`, fullPage: true });
   });
 

@@ -40,7 +40,7 @@ async function signIn(page: import("@playwright/test").Page, email?: string, pas
   await page.getByLabel("Email").fill(e);
   await page.getByLabel("Kata sandi").fill(p);
   await page.getByRole("button", { name: "Masuk" }).click();
-  await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible({
+  await expect(page.getByRole("heading", { name: "Pusat Komando" })).toBeVisible({
     timeout: 30000,
   });
 }

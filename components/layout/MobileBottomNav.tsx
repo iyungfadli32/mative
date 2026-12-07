@@ -8,7 +8,7 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 /**
- * MobileBottomNav — Dok 02 §2: Home / Calendar / Create / Approval / More.
+ * MobileBottomNav — Dok 02 §2: Beranda / Kalender / Buat / Persetujuan / Lainnya.
  * Semua item aktif sejak Phase 2 (Kalender) dan Phase 4 (Approval).
  * Quick-create membuka bottom sheet (berisi aksi yang tersedia saja).
  */
@@ -24,10 +24,10 @@ export function MobileBottomNav({
   const urlWorkspaceId = useActiveWorkspaceId();
   const activeWorkspaceId = workspaceId ?? urlWorkspaceId;
   const items = [
-    { href: "/dashboard", label: "Home", icon: "🏠", available: true },
+    { href: "/dashboard", label: "Beranda", icon: "🏠", available: true },
     { href: "/kalender", label: "Kalender", icon: "📅", available: true },
     { href: null, label: "Buat", icon: "＋", available: true, action: true },
-    { href: "/persetujuan", label: "Approval", icon: "✔️", available: true },
+    { href: "/persetujuan", label: "Persetujuan", icon: "✔️", available: true },
     { href: "/lainnya", label: "Lainnya", icon: "⋯", available: true },
   ];
   return (

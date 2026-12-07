@@ -9,7 +9,7 @@ import { test, expect } from "@playwright/test";
  * RPC menolak SEMUA keputusan atas versi basi, jadi revisi atas v1
  * basi tidak mungkin) → buat v2 → submit v2 → buat v3 → approve v2
  * DITOLAK sebagai basi (R4.1) → submit v3 → setujui v3 → Disetujui +
- * produksi approved → antrean Approval Center.
+ * produksi approved → antrean Persetujuan.
  *
  * BUTUH database live + migrasi 0013 + 0014 diterapkan + akun uji
  * (E2E_TEST_EMAIL/PASSWORD). Tes ini di-SKIP otomatis bila akun uji
@@ -42,7 +42,7 @@ async function signIn(page: import("@playwright/test").Page, email?: string, pas
   await page.getByLabel("Email").fill(e);
   await page.getByLabel("Kata sandi").fill(p);
   await page.getByRole("button", { name: "Masuk" }).click();
-  await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible({
+  await expect(page.getByRole("heading", { name: "Pusat Komando" })).toBeVisible({
     timeout: 15000,
   });
 }
@@ -126,7 +126,7 @@ test.describe("penerimaan Phase 4 — review & approval @needs-db", () => {
     await page.getByRole("link", { name: `Konten P4 ${slug}` }).click();
     await expect(page.getByRole("heading", { name: `Konten P4 ${slug}` })).toBeVisible();
     await walkToEditing(page);
-    await page.getByRole("tab", { name: "Approval" }).click();
+    await page.getByRole("tab", { name: "Persetujuan" }).click();
     await expect(page.getByText("Belum ada request approval aktif")).toBeVisible({
       timeout: 30000,
     });
@@ -169,7 +169,7 @@ test.describe("penerimaan Phase 4 — review & approval @needs-db", () => {
     await expect(page.getByText(/versi v2/)).toBeVisible({ timeout: 30000 });
 
     // 8. Submit v2 untuk approval.
-    await page.getByRole("tab", { name: "Approval" }).click();
+    await page.getByRole("tab", { name: "Persetujuan" }).click();
     await page.getByRole("button", { name: "Ajukan v2 untuk approval" }).click();
     await expect(page.getByText("Konten diajukan untuk approval")).toBeVisible({
       timeout: 30000,
@@ -184,7 +184,7 @@ test.describe("penerimaan Phase 4 — review & approval @needs-db", () => {
       .fill("Revisi skrip (v3).");
     await page.getByRole("button", { name: "Simpan script (versi baru)" }).click();
     await expect(page.getByText(/versi v3/)).toBeVisible({ timeout: 30000 });
-    await page.getByRole("tab", { name: "Approval" }).click();
+    await page.getByRole("tab", { name: "Persetujuan" }).click();
     await expect(page.getByText("menunjuk versi lama")).toBeVisible({ timeout: 30000 });
     await decisionForm.getByRole("button", { name: "Kirim keputusan" }).click();
     await expect(decisionForm.getByText("sudah basi")).toBeVisible({ timeout: 30000 });
@@ -205,13 +205,13 @@ test.describe("penerimaan Phase 4 — review & approval @needs-db", () => {
     });
     await expect(page.getByText("Status produksi: approved")).toBeVisible({ timeout: 30000 });
 
-    // 11. Approval Center: antrean Disetujui memuat konten ini; antrean
+    // 11. Persetujuan: antrean Disetujui memuat konten ini; antrean
     //     Menunggu saya memuat request v2 yang masih in_review (ditolak
     //     sebagai basi, belum diputuskan) — BUKAN kosong. Antrean tidak
     //     pernah kosong di akun ini karena residu run sebelumnya juga
     //     masih in_review; yang di-assert adalah konten run ini ada.
     await page.goto("/persetujuan?tab=disetujui");
-    await expect(page.getByRole("heading", { name: "Approval Center" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Persetujuan" })).toBeVisible();
     await expect(page.getByRole("link", { name: `Konten P4 ${slug}` })).toBeVisible({
       timeout: 30000,
     });
@@ -223,7 +223,7 @@ test.describe("penerimaan Phase 4 — review & approval @needs-db", () => {
     // 12. Reload tab Approval: riwayat + status persist.
     await page.goto("/konten");
     await page.getByRole("link", { name: `Konten P4 ${slug}` }).click();
-    await page.getByRole("tab", { name: "Approval" }).click();
+    await page.getByRole("tab", { name: "Persetujuan" }).click();
     await expect(page.getByText("Disetujui").first()).toBeVisible({ timeout: 30000 });
   });
 
@@ -280,7 +280,7 @@ test.describe("penerimaan Phase 4 — review & approval @needs-db", () => {
     );
     await approverPage.goto(`/undangan/${token}`);
     await approverPage.getByRole("button", { name: "Terima undangan" }).click();
-    await expect(approverPage.getByRole("link", { name: /Ke Command Center/ })).toBeVisible({
+    await expect(approverPage.getByRole("link", { name: /Ke Pusat Komando/ })).toBeVisible({
       timeout: 30000,
     });
 
@@ -309,7 +309,7 @@ test.describe("penerimaan Phase 4 — review & approval @needs-db", () => {
     await expect(ownerPage.getByRole("heading", { name: `Konten P4 ${slug}` })).toBeVisible();
     // Pindah stage ke Editing dulu (submit hanya dari editing, RPC 0014).
     await walkToEditing(ownerPage);
-    await ownerPage.getByRole("tab", { name: "Approval" }).click();
+    await ownerPage.getByRole("tab", { name: "Persetujuan" }).click();
     await ownerPage.getByRole("button", { name: "Ajukan v1 untuk approval" }).click();
     await expect(ownerPage.getByText("Konten diajukan untuk approval")).toBeVisible({
       timeout: 30000,
@@ -321,7 +321,7 @@ test.describe("penerimaan Phase 4 — review & approval @needs-db", () => {
       timeout: 30000,
     });
     await approverPage.getByRole("link", { name: `Konten P4 ${slug}` }).click();
-    await approverPage.getByRole("tab", { name: "Approval" }).click();
+    await approverPage.getByRole("tab", { name: "Persetujuan" }).click();
     const decisionForm = approverPage.locator("form", {
       has: approverPage.getByText("Keputusan Anda"),
     });
@@ -339,7 +339,7 @@ test.describe("penerimaan Phase 4 — review & approval @needs-db", () => {
   });
 });
 
-test.describe("smoke — Approval Center (tanpa login)", () => {
+test.describe("smoke — Persetujuan (tanpa login)", () => {
   test("halaman persetujuan menampilkan ajakan masuk", async ({ page }) => {
     await page.goto("/persetujuan");
     await expect(page.getByText("Anda belum masuk")).toBeVisible();

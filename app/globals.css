@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /*
- * MaTive design tokens — Dok 03 §3 (13 token, SEMENTARA yang dikunci, Keputusan #14).
+ * MaTive design tokens — Dok 03 §3 (14 token, SEMENTARA yang dikunci, Keputusan #14).
  * SEMUA warna dipakai lewat CSS variables ini; komponen DILARANG hardcode hex.
  * Status SELALU teks + ikon, bukan warna saja (pemetaan status → warna belum lengkap).
  */
@@ -26,6 +26,7 @@
 
   --mt-surface: #ffffff;
   --mt-canvas: #f4f7f9;
+  --mt-surface-muted: #e8eef2;
   --mt-border: #e4eaef;
   --mt-text: #17232c;
   --mt-text-muted: #65737d;
@@ -64,6 +65,7 @@
 
   --color-mt-surface: var(--mt-surface);
   --color-mt-canvas: var(--mt-canvas);
+  --color-mt-surface-muted: var(--mt-surface-muted);
   --color-mt-border: var(--mt-border);
   --color-mt-text: var(--mt-text);
   --color-mt-text-muted: var(--mt-text-muted);

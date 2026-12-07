@@ -32,7 +32,7 @@ export default async function BoardPage({
   return (
     <PlanningShell
       requestedWorkspaceId={workspaceParam}
-      title="Board Produksi"
+      title="Papan Produksi"
       description="Kanban produksi: seret kartu antar stage, atau pakai pemilih “Pindah” di tiap kartu. Setiap perpindahan tercatat di riwayat status."
     >
       {(ctx) => (

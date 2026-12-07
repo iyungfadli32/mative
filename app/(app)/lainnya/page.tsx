@@ -11,9 +11,9 @@ export default async function LainnyaPage() {
   const user = await getCurrentUser();
   const workspaces = await listMyWorkspaces();
   const links = [
-    { href: "/dashboard", label: "Command Center", desc: "KPI operasional + panel kerja." },
+    { href: "/dashboard", label: "Pusat Komando", desc: "KPI operasional + panel kerja." },
     { href: "/kalender", label: "Kalender", desc: "Placement terjadwal + backlog." },
-    { href: "/board", label: "Board Produksi", desc: "Kanban stage produksi." },
+    { href: "/board", label: "Papan Produksi", desc: "Kanban stage produksi." },
     { href: "/konten", label: "Konten", desc: "Content item kanonis + versi." },
     { href: "/ide", label: "Ide", desc: "Tangkap ide + konversi ke konten." },
     { href: "/merek", label: "Merek", desc: "Brand per workspace." },
@@ -31,7 +31,7 @@ export default async function LainnyaPage() {
       desc: "Antrean publikasi manual + konfirmasi terbit.",
     },
     { href: "/portal", label: "Portal Klien", desc: "Konten yang dibagikan ke klien." },
-    { href: "/analitik", label: "Analitik", desc: "Dashboard performa." },
+    { href: "/analitik", label: "Analitik", desc: "Dasbor performa." },
     { href: "/analitik/laporan", label: "Laporan", desc: "Laporan performa." },
     { href: "/analitik/impor", label: "Impor Data", desc: "Impor metrik CSV." },
     { href: "/integrasi", label: "Integrasi", desc: "Koneksi platform." },

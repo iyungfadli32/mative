@@ -171,6 +171,18 @@ export function CalendarClient({
     void doReschedule(placementId, newScheduledAt, tile.timezone, false, tile.title);
   }
 
+  // S-10 (S-11): alternatif pindah tanggal per tile tanpa drag — dipakai
+  // form "Pindah tanggal" di dalam tile bulan. Jam dipertahankan dari
+  // jadwal tile (persis seperti handleDrop); hanya tanggal yang berubah.
+  function handleTileMove(placementId: string, dateKey: string) {
+    if (!canSchedule) return;
+    const tile = tiles.find((t) => t.placementId === placementId);
+    if (!tile || !tile.scheduledAt) return;
+    const time = timeInTimezone(tile.scheduledAt, tile.timezone);
+    const newScheduledAt = wallTimeToUtcIso(dateKey, time, tile.timezone);
+    void doReschedule(placementId, newScheduledAt, tile.timezone, false, tile.title);
+  }
+
   function shiftOneHour() {
     if (!collision) return;
     const shifted = new Date(
@@ -233,7 +245,12 @@ export function CalendarClient({
       ) : null}
 
       {view === "month" ? (
-        <div className="overflow-x-auto rounded-2xl border border-[var(--mt-border)] bg-[var(--mt-surface)]">
+        <div
+          className="overflow-x-auto rounded-2xl border border-[var(--mt-border)] bg-[var(--mt-surface)]"
+          tabIndex={0}
+          role="region"
+          aria-label="Kalender bulan — geser horizontal untuk melihat semua tanggal"
+        >
           <table className="w-full min-w-[720px] border-collapse text-sm">
             <thead>
               <tr>
@@ -268,7 +285,7 @@ export function CalendarClient({
                           {cell.inMonth ? (
                             <Link
                               href={`/konten/baru?workspace=${workspaceId}&tanggal=${cell.dateKey}`}
-                              className="text-xs text-[var(--mt-teal-700)] underline"
+                              className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-base text-[var(--mt-teal-700)] underline"
                               aria-label={`Buat konten tanggal ${cell.dateKey}`}
                               title="Buat konten di tanggal ini"
                             >
@@ -307,6 +324,40 @@ export function CalendarClient({
                                     <ProductionStatusBadge status={t.productionStatus} />
                                   </span>
                                 </Link>
+                                {canSchedule ? (
+                                  <details className="mt-1">
+                                    <summary className="cursor-pointer text-xs text-[var(--mt-teal-700)] underline">
+                                      Pindah tanggal
+                                    </summary>
+                                    <form
+                                      className="mt-1 flex items-center gap-1"
+                                      onSubmit={(e) => {
+                                        e.preventDefault();
+                                        const data = new FormData(e.currentTarget);
+                                        const dateKey = String(data.get("tanggal") ?? "");
+                                        if (dateKey) handleTileMove(t.placementId, dateKey);
+                                      }}
+                                    >
+                                      <label
+                                        className="sr-only"
+                                        htmlFor={`pindah-${t.placementId}`}
+                                      >
+                                        Tanggal baru untuk {t.title}
+                                      </label>
+                                      <input
+                                        id={`pindah-${t.placementId}`}
+                                        name="tanggal"
+                                        type="date"
+                                        defaultValue={cell.dateKey}
+                                        required
+                                        className="h-11 min-w-0 flex-1 rounded-md border border-[var(--mt-border)] bg-[var(--mt-surface)] px-2 text-xs"
+                                      />
+                                      <Button type="submit" size="sm" disabled={pending}>
+                                        Pindah
+                                      </Button>
+                                    </form>
+                                  </details>
+                                ) : null}
                               </div>
                             </li>
                           ))}

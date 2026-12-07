@@ -135,7 +135,12 @@ export function BoardClient({
           Peran Anda hanya bisa melihat board — pindah stage butuh peran yang boleh mengedit konten.
         </p>
       ) : null}
-      <div className="flex gap-3 overflow-x-auto pb-2">
+      <div
+        className="flex gap-3 overflow-x-auto pb-2"
+        tabIndex={0}
+        role="region"
+        aria-label="Papan produksi — geser horizontal untuk melihat semua kolom"
+      >
         {BOARD_COLUMNS.map((col) => {
           const colCards = cards.filter((c) => col.statuses.includes(c.productionStatus));
           return (
@@ -231,7 +236,7 @@ export function BoardClient({
                           id={`move-${card.contentItemId}`}
                           name="toStatus"
                           defaultValue=""
-                          className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--mt-border)] bg-[var(--mt-surface)] px-2 text-xs"
+                          className="h-11 min-w-0 flex-1 rounded-lg border border-[var(--mt-border)] bg-[var(--mt-surface)] px-2 text-xs"
                         >
                           <option value="">Pindah ke…</option>
                           {targets.map((t) => (

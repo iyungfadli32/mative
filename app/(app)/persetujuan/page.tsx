@@ -21,7 +21,7 @@ import { ApprovalSettingsForm } from "@/features/approval/components/ApprovalSet
 export const metadata = { title: "Persetujuan" };
 
 /**
- * Approval Center (P4-08/P4-09, M4.1): antrean Menunggu saya / Semua
+ * Persetujuan (P4-08/P4-09, M4.1): antrean Menunggu saya / Semua
  * tertunda / Disetujui / Minta revisi / Ditolak + kartu request +
  * keputusan inline + pengaturan workspace (owner/admin/manager).
  */
@@ -39,7 +39,7 @@ export default async function PersetujuanPage({
   return (
     <PlanningShell
       requestedWorkspaceId={workspaceParam}
-      title="Approval Center"
+      title="Persetujuan"
       description="Antrean review & approval: siapa menunggu Anda, apa yang tertunda, dan apa yang sudah diputuskan."
     >
       {(ctx) => (

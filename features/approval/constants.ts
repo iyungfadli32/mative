@@ -1,6 +1,6 @@
 /**
  * Konstanta approval — features/approval/constants.ts (P4-04).
- * Label + tab Approval Center (M4.1) + default ADR-0010.
+ * Label + tab Persetujuan (M4.1) + default ADR-0010.
  */
 import type { ApprovalDecisionKind, ApprovalQueueTab, ApprovalRequestStatus } from "./types";
 

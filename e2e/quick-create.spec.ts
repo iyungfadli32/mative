@@ -30,7 +30,7 @@ async function signIn(page: import("@playwright/test").Page) {
   await page.getByLabel("Email").fill(process.env.E2E_TEST_EMAIL as string);
   await page.getByLabel("Kata sandi").fill(process.env.E2E_TEST_PASSWORD as string);
   await page.getByRole("button", { name: "Masuk" }).click();
-  await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible({
+  await expect(page.getByRole("heading", { name: "Pusat Komando" })).toBeVisible({
     timeout: 30000,
   });
   await settle(page);
@@ -130,7 +130,7 @@ test.describe("quick-create + loading feedback (pengguna tanpa workspace)", () =
     for (const opt of options) {
       await test.step(`pilihan ${opt.url}`, async () => {
         await page.goto("/dashboard");
-        await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible({
+        await expect(page.getByRole("heading", { name: "Pusat Komando" })).toBeVisible({
           timeout: 30000,
         });
         await settle(page);

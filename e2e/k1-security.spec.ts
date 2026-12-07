@@ -42,7 +42,7 @@ async function signIn(page: import("@playwright/test").Page, email: string, pass
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Kata sandi").fill(password);
   await page.getByRole("button", { name: "Masuk" }).click();
-  await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible({
+  await expect(page.getByRole("heading", { name: "Pusat Komando" })).toBeVisible({
     timeout: 15000,
   });
 }
@@ -272,7 +272,7 @@ test.describe("K-1 self-promotion — member tidak bisa jadi owner lewat PostgRE
       await ownerPage.goto(`/pengaturan/anggota?workspace=${wsId}`);
       await expect(ownerPage.getByText(member2Uid)).toBeVisible({ timeout: 30000 });
       await expect(ownerPage.getByRole("cell", { name: "Pemilik" })).toHaveCount(1);
-      await expect(ownerPage.locator("tr", { hasText: member2Email }).getByRole("cell", { name: "Creator" })).toBeVisible();
+      await expect(ownerPage.locator("tr", { hasText: member2Email }).getByRole("cell", { name: "Kreator" })).toBeVisible();
     } finally {
       await ownerCtx.close();
       await memberCtx.close();

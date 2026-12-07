@@ -129,7 +129,7 @@ const REQUEST_COLUMNS =
   "id, workspace_id, target_type, target_id, content_version_id, placement_version_id, workflow_id, request_type, status, submitted_by, submitted_at, completed_at, current_step_order, created_at, updated_at, due_at";
 
 /**
- * Antrean Approval Center (M4.1). Tab:
+ * Antrean Persetujuan (M4.1). Tab:
  * - menunggu_saya: request in_review yang step saat ini menugaskan pemanggil.
  * - semua_tertunda: semua request submitted/in_review/reapproval_required.
  * - disetujui / minta_revisi / ditolak: berdasarkan status request.

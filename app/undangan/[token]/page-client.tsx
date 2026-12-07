@@ -25,7 +25,7 @@ export default function TerimaUndanganPage({ token }: { token: string }) {
       ) : null}
       {state.ok ? (
         <Button href="/dashboard" className="mt-4">
-          Ke Command Center →
+          Ke Pusat Komando →
         </Button>
       ) : (
         <form action={formAction} className="mt-6">

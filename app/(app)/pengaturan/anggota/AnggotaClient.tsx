@@ -330,7 +330,7 @@ export default function AnggotaClient({
           <Input id="invite-email" name="email" type="email" label="Email yang diundang" required />
           <div className="flex flex-col gap-1.5">
             <label htmlFor="invite-role" className="text-sm font-medium">
-              Role
+              Peran
             </label>
             <select
               id="invite-role"
@@ -341,7 +341,7 @@ export default function AnggotaClient({
             >
               {WORKSPACE_ROLES.map((r) => (
                 <option key={r} value={r}>
-                  {ROLE_LABELS[r]} ({r})
+                  {ROLE_LABELS[r]}
                 </option>
               ))}
             </select>

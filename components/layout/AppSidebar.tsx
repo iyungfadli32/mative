@@ -29,9 +29,9 @@ export const NAV_SECTIONS: Array<{ title: string; items: NavItem[] }> = [
   {
     title: "Utama",
     items: [
-      { href: "/dashboard", label: "Command Center", icon: "🏠", available: true },
+      { href: "/dashboard", label: "Pusat Komando", icon: "🏠", available: true },
       { href: "/kalender", label: "Kalender", icon: "📅", available: true },
-      { href: "/board", label: "Board Produksi", icon: "🗂️", available: true },
+      { href: "/board", label: "Papan Produksi", icon: "🗂️", available: true },
       { href: "/cari", label: "Pencarian", icon: "🔍", available: true },
     ],
   },
@@ -61,7 +61,7 @@ export const NAV_SECTIONS: Array<{ title: string; items: NavItem[] }> = [
     items: [
       {
         href: "/persetujuan",
-        label: "Approval Center",
+        label: "Persetujuan",
         icon: "✔️",
         available: true,
       },
@@ -132,7 +132,7 @@ export function AppSidebar({
         <Link
           href={withWorkspace("/dashboard", activeWorkspaceId)}
           className="flex items-center gap-2"
-          aria-label="MaTive — ke Command Center"
+          aria-label="MaTive — ke Pusat Komando"
         >
           <span
             aria-hidden="true"
@@ -227,8 +227,8 @@ export function AppSidebar({
           </div>
         ))}
       </nav>
-      <p className="px-4 py-3 text-[11px] text-white/40">
-        {collapsed ? "v0.9" : "MaTive v0.9.0 — Phase 9 (DRAF)"}
+      <p className="px-4 py-3 text-[11px] text-white/60">
+        {collapsed ? "v0.9" : "MaTive v0.9.0 — Phase 9"}
       </p>
     </aside>
   );
