@@ -9,6 +9,7 @@ import type { AiErrorCategory, AiFeature, AiGenerationStatus } from "./constants
 export type AiSettings = {
   enabled: boolean;
   dailyLimit: number;
+  dailyTokenBudget: number | null;
 };
 
 /** Satu baris log ai_generations (kolom WAJIB sama dengan migrasi 0022). */
@@ -34,6 +35,7 @@ export type InsertAiDraftVersionRpcResult = {
   code: string;
   message: string;
   version_number?: number | null;
+  content_matches_generation?: boolean | null;
 };
 
 /** Hasil server action AI (form). */
@@ -81,6 +83,7 @@ export type AiContextItem = {
 export type AiContextCampaign = {
   id: string;
   name: string;
+  brandIds: string[];
 };
 
 /** Satu komentar sumber untuk feedback_summary (data TIDAK TEPERCAYA). */

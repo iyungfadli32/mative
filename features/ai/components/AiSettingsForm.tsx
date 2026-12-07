@@ -6,7 +6,7 @@
  */
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { saveAiSettingsAction } from "../actions";
@@ -32,6 +32,9 @@ export function AiSettingsForm({
     ok: false,
     message: "",
   } satisfies AiActionResult);
+  const [enabledValue, setEnabledValue] = useState(settings.enabled ? "true" : "false");
+  const [dailyLimitValue, setDailyLimitValue] = useState(String(settings.dailyLimit));
+  const showZeroLimitWarning = enabledValue === "true" && Number(dailyLimitValue) === 0;
   return (
     <section aria-label="Pengaturan AI" className="flex flex-col gap-3">
       <h2 className="text-lg font-semibold">Pengaturan AI</h2>
@@ -50,6 +53,7 @@ export function AiSettingsForm({
               id="ai-set-enabled"
               name="enabled"
               defaultValue={settings.enabled ? "true" : "false"}
+              onChange={(e) => setEnabledValue(e.target.value)}
               className="h-10 w-full rounded-[10px] border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 text-sm text-[var(--mt-text)]"
             >
               <option value="false">Nonaktif (default)</option>
@@ -66,9 +70,26 @@ export function AiSettingsForm({
             name="dailyLimit"
             label="Batas harian (generasi selesai)"
             defaultValue={String(settings.dailyLimit)}
+            onChange={(e) => setDailyLimitValue(e.target.value)}
             hint="Default 10. Bila tercapai, aksi AI ditolak dengan pesan yang jelas."
           />
+          <Input
+            id="ai-set-daily-token-budget"
+            type="number"
+            name="dailyTokenBudget"
+            label="Anggaran token harian (opsional)"
+            defaultValue={
+              settings.dailyTokenBudget === null ? "" : String(settings.dailyTokenBudget)
+            }
+            hint="Kosong = belum ditetapkan. Anggaran ini dicatat sebagai batas biaya; provider belum dipasang sehingga belum ada penagihan."
+          />
         </div>
+        {showZeroLimitWarning ? (
+          <p role="alert" className="text-sm font-medium text-[var(--mt-danger-text)]">
+            Batas harian 0 membuat AI aktif tetapi semua aksi ditolak. Tetapkan batas minimal 1 atau
+            nonaktifkan AI.
+          </p>
+        ) : null}
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" disabled={pending}>
             {pending ? "Menyimpan…" : "Simpan pengaturan AI"}

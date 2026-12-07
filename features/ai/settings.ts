@@ -14,12 +14,14 @@ export const AI_SETTINGS_KEY = "ai";
 export const DEFAULT_AI_SETTINGS: AiSettings = {
   enabled: false,
   dailyLimit: AI_DEFAULT_DAILY_LIMIT,
+  dailyTokenBudget: null,
 };
 
 const aiSettingsValueSchema = z
   .object({
     enabled: z.boolean().optional().default(false),
     dailyLimit: z.number().int().min(0).max(1000).optional().default(AI_DEFAULT_DAILY_LIMIT),
+    dailyTokenBudget: z.number().int().min(0).max(100000000).nullable().optional().default(null),
   })
   .passthrough();
 
@@ -40,5 +42,6 @@ export async function getAiSettings(
   return {
     enabled: parsed.data.enabled,
     dailyLimit: parsed.data.dailyLimit,
+    dailyTokenBudget: parsed.data.dailyTokenBudget,
   };
 }

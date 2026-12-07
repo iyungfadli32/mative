@@ -10,6 +10,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { AI_TABLES_UNAVAILABLE_ID } from "./constants";
 import type { AiContextCampaign, AiContextComment, AiContextItem, AiGenerationRow } from "./types";
 import type { CampaignMetricRow } from "./grounding";
+import { campaignInBrandScope, type BrandScope } from "@/lib/permissions";
 
 export { AI_TABLES_UNAVAILABLE_ID };
 
@@ -86,6 +87,7 @@ export async function listAiContextItems(
 export async function listAiContextCampaigns(
   supabase: SupabaseClient,
   workspaceId: string,
+  scope?: BrandScope,
 ): Promise<QueryOutcome<AiContextCampaign[]>> {
   return wrap(async () => {
     const { data, error } = await supabase
@@ -94,7 +96,30 @@ export async function listAiContextCampaigns(
       .eq("workspace_id", workspaceId)
       .order("name", { ascending: true });
     if (error) throw error;
-    return (data ?? []) as AiContextCampaign[];
+    const campaigns = (data ?? []) as { id: string; name: string }[];
+    if (campaigns.length === 0) return [];
+    // S8 - Ambil brand tiap campaign dari junction campaign_brands.
+    const { data: links, error: linksError } = await supabase
+      .from("campaign_brands")
+      .select("campaign_id, brand_id")
+      .in(
+        "campaign_id",
+        campaigns.map((c) => c.id),
+      );
+    if (linksError) throw linksError;
+    const brandIdsByCampaign = new Map<string, string[]>();
+    for (const link of links ?? []) {
+      const list = brandIdsByCampaign.get(link.campaign_id) ?? [];
+      list.push(link.brand_id);
+      brandIdsByCampaign.set(link.campaign_id, list);
+    }
+    const withBrands: AiContextCampaign[] = campaigns.map((c) => ({
+      id: c.id,
+      name: c.name,
+      brandIds: brandIdsByCampaign.get(c.id) ?? [],
+    }));
+    if (scope === undefined) return withBrands;
+    return withBrands.filter((c) => campaignInBrandScope(scope, c.brandIds));
   });
 }
 

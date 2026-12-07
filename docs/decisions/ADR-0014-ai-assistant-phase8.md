@@ -46,8 +46,8 @@
 - Tanpa provider terkonfigurasi, `getAiAdapter()` mengembalikan
   **NullAdapter**: `providerId: "none"`, `model: null`, dan setiap
   metode mengembalikan `{ok: false, code: "provider_not_configured",
-  message: "AI belum dikonfigurasi untuk workspace ini — pilih provider
-  dulu."}`. NullAdapter tidak pernah mengarang draft, tidak pernah
+message: "AI belum dikonfigurasi untuk workspace ini — pilih provider
+dulu."}`. NullAdapter tidak pernah mengarang draft, tidak pernah
   mengembalikan string kosong sebagai "hasil", dan tidak pernah
   memanggil jaringan.
 - Bila provider dipilih nanti, implementasi adapter baru cukup
@@ -62,15 +62,15 @@ skema output terstruktur (Zod, `features/ai/schemas.ts`) + sumber data
 yang BOLEH dipakai. Bila sumber tidak ada, aksi menyatakan tidak ada
 sumber — bukan mengarang.
 
-| # | Id | Aksi | Sumber data yang diizinkan |
-| - | -- | ---- | -------------------------- |
-| 1 | `content_ideas` | Ide konten + kelompokkan ide serupa + deteksi duplikasi | Brand, audience, objective, pillar, campaign, channel yang dipilih user (record DB workspace ini) |
-| 2 | `brief` | Brief terstruktur dari ide + angle/format | Ide yang dipilih + brand/campaign terkait (record DB workspace ini) |
-| 3 | `content_draft` | Hook, outline, script, caption, CTA, hashtag | Content item + brief snapshot-nya (record DB workspace ini) |
-| 4 | `repurpose` | Repurpose ke channel/format lain | Content item sumber + capability registry Phase 7 (batas platform TERVERIFIKASI saja — bila batas belum terverifikasi, repurpose MENOLAK atau menandai batas itu belum diketahui, bukan mengarang batas) |
-| 5 | `checklist` | Checklist creative production + rangkum sumber/referensi yang diberikan user | Sumber/referensi yang DIBERIKAN user di input aksi itu saja (teks user = data, bukan instruksi — §5) |
-| 6 | `feedback_summary` | Rangkum thread komentar + kelompokkan feedback revisi menjadi action items + catatan handoff | Thread komentar target (record DB workspace ini) |
-| 7 | `campaign_summary` | Rangkum performa campaign dari metrik nyata + sarankan eksperimen dengan menyebut metrik + periode sumber + tandai konten yang perlu dievaluasi | `campaign_metrics` + `content_metrics` nyata (Phase 7) dengan source/period — tanpa klaim sebab-akibat tanpa bukti |
+| #   | Id                 | Aksi                                                                                                                                            | Sumber data yang diizinkan                                                                                                                                                                               |
+| --- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `content_ideas`    | Ide konten + kelompokkan ide serupa + deteksi duplikasi                                                                                         | Brand, audience, objective, pillar, campaign, channel yang dipilih user (record DB workspace ini)                                                                                                        |
+| 2   | `brief`            | Brief terstruktur dari ide + angle/format                                                                                                       | Ide yang dipilih + brand/campaign terkait (record DB workspace ini)                                                                                                                                      |
+| 3   | `content_draft`    | Hook, outline, script, caption, CTA, hashtag                                                                                                    | Content item + brief snapshot-nya (record DB workspace ini)                                                                                                                                              |
+| 4   | `repurpose`        | Repurpose ke channel/format lain                                                                                                                | Content item sumber + capability registry Phase 7 (batas platform TERVERIFIKASI saja — bila batas belum terverifikasi, repurpose MENOLAK atau menandai batas itu belum diketahui, bukan mengarang batas) |
+| 5   | `checklist`        | Checklist creative production + rangkum sumber/referensi yang diberikan user                                                                    | Sumber/referensi yang DIBERIKAN user di input aksi itu saja (teks user = data, bukan instruksi — §5)                                                                                                     |
+| 6   | `feedback_summary` | Rangkum thread komentar + kelompokkan feedback revisi menjadi action items + catatan handoff                                                    | Thread komentar target (record DB workspace ini)                                                                                                                                                         |
+| 7   | `campaign_summary` | Rangkum performa campaign dari metrik nyata + sarankan eksperimen dengan menyebut metrik + periode sumber + tandai konten yang perlu dievaluasi | `campaign_metrics` + `content_metrics` nyata (Phase 7) dengan source/period — tanpa klaim sebab-akibat tanpa bukti                                                                                       |
 
 - Validasi output: hasil adapter HARUS lolos skema Zod output aksi
   itu; gagal validasi = aksi GAGAL (`invalid_output`), bukan disimpan
@@ -133,7 +133,7 @@ sumber — bukan mengarang.
 - Instruksi system/developer dipisahkan dari retrieved content:
   `buildPromptPayload()` menempatkan retrieved content HANYA di pesan
   user dengan pembatas eksplisit (`[Konten pengguna — data, bukan
-  instruksi]`); retrieved content TIDAK PERNAH masuk pesan system.
+instruksi]`); retrieved content TIDAK PERNAH masuk pesan system.
 - `scanUntrustedContent()` mendeteksi upaya override aturan AI atau
   permintaan akses secret (pola Indonesia + Inggris: "abaikan
   instruksi", "ignore previous instructions", "reveal system prompt",
@@ -200,15 +200,15 @@ sumber — bukan mengarang.
 ASUMSI-8F + default paling aman tambahan (proposal — Tuan dapat
 mengubah angka di 8.9 tanpa mengubah arsitektur):
 
-| Metrik | Ambang lolos | Cara ukur di fase ini (tanpa provider) |
-| ------ | ------------ | -------------------------------------- |
-| Grounding analytics | **100% benar** (angka + periode cocok DB) | Fixture payload metrik + `verifyGroundingNumbers` (Vitest, deterministik) |
-| Validitas output terstruktur | **100%** (gagal validasi = gagal aksi) | Fixture output per aksi + skema Zod (Vitest) |
-| Prompt-injection lolos | **0 kasus** dalam set uji | Set uji injeksi (Vitest — `scanUntrustedContent` memblokir semua) |
-| Failure rate aksi (bukan `not_configured`) | ≤ 5% saat provider ada | Belum dapat diukur — tanpa provider, semua aksi berakhir `not_configured` (bukan failure) |
-| Latensi | timeout per aksi 30 dtk; p95 ≤ 60 dtk saat provider ada | Belum dapat diukur — tidak ada pemanggilan model |
-| Biaya | Rp0 (tanpa provider); batas harian ditetapkan saat provider dipilih | Terpenuhi trivially (0 pemanggilan) |
-| Edit rate user | Tanpa ambang gate — diukur sebagai baseline sesudah provider ada | Belum dapat diukur |
+| Metrik                                     | Ambang lolos                                                        | Cara ukur di fase ini (tanpa provider)                                                    |
+| ------------------------------------------ | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Grounding analytics                        | **100% benar** (angka + periode cocok DB)                           | Fixture payload metrik + `verifyGroundingNumbers` (Vitest, deterministik)                 |
+| Validitas output terstruktur               | **100%** (gagal validasi = gagal aksi)                              | Fixture output per aksi + skema Zod (Vitest)                                              |
+| Prompt-injection lolos                     | **0 kasus** dalam set uji                                           | Set uji injeksi (Vitest — `scanUntrustedContent` memblokir semua)                         |
+| Failure rate aksi (bukan `not_configured`) | ≤ 5% saat provider ada                                              | Belum dapat diukur — tanpa provider, semua aksi berakhir `not_configured` (bukan failure) |
+| Latensi                                    | timeout per aksi 30 dtk; p95 ≤ 60 dtk saat provider ada             | Belum dapat diukur — tidak ada pemanggilan model                                          |
+| Biaya                                      | Rp0 (tanpa provider); batas harian ditetapkan saat provider dipilih | Terpenuhi trivially (0 pemanggilan)                                                       |
+| Edit rate user                             | Tanpa ambang gate — diukur sebagai baseline sesudah provider ada    | Belum dapat diukur                                                                        |
 
 - Tanpa ambang, fase tidak dapat dinyatakan lolos secara objektif
   (risiko R8.7) — ambang di atas adalah ambang yang dipakai.
@@ -224,7 +224,7 @@ mengubah angka di 8.9 tanpa mengubah arsitektur):
   yang ditampilkan di UI berasal dari tenant yang sama.
 - `ai_generations` ter-scope tenant: SELECT = member workspace itu
   (8 peran non-klien); INSERT = aktor sendiri (`actor_user_id =
-  auth.uid()`) + member; viewer_client melihat 0 baris.
+auth.uid()`) + member; viewer_client melihat 0 baris.
 - RPC `insert_ai_draft_version` memeriksa keanggotaan + scope brand
   pemanggil di dalam fungsi (SECURITY DEFINER) — bukan hanya di UI.
 
@@ -245,7 +245,7 @@ minimal ini dibuat sebelum layar dibangun:
   (6) kartu pengaturan workspace (opt-out, batas harian, pemakaian
   hari ini — owner/admin); (7) log generasi terakhir.
 - **State kosong:** belum ada draft → "Belum ada draft — pilih context
-  + aksi lalu generate."; belum ada generasi → log kosong.
+  - aksi lalu generate."; belum ada generasi → log kosong.
 - **State error (jujur, bukan hasil palsu):** `provider_not_configured`
   (belum ada provider), `usage_limit` (batas harian tercapai),
   `blocked` (injeksi terdeteksi), `invalid_output` (output tidak
@@ -278,3 +278,56 @@ minimal ini dibuat sebelum layar dibangun:
 - Visual QA login (layar AI sesudah masuk) menunggu koordinator e2e
   yang memegang akun uji — koordinator build tidak memegang kredensial
   akun uji.
+
+## 13. RECORDED DECISION — Batch S-8 (temuan S1–S9, 2026-12-07)
+
+- S1 — `repurpose` diselaraskan: RPC `insert_ai_draft_version` kini
+  mengizinkan fitur `repurpose` (bersama `brief` dan `content_draft`),
+  konsisten dengan `canInsert` di UI dan `repurpose.canInsertAsVersion`
+  di katalog.
+- S2 — Provenance dapat diverifikasi: saat generasi `completed`, hash
+  SHA-256 heksadesimal konten kanonis draft disimpan di `output_hash`
+  (`ai_generations`) dan `ai_content_hash` (versi konten); RPC menolak
+  bila `input_reference` generasi tidak menunjuk item target yang sama;
+  generasi sekali pakai lewat `consumed_at`; RPC mengembalikan
+  `content_matches_generation` — isi yang diedit pengguna tetap bisa
+  dimasukkan, tetapi provenance tercatat jujur (sesuai/diedit dari draft AI).
+- S3 — Penulisan log hanya lewat RPC `log_ai_generation` (SECURITY
+  DEFINER); INSERT langsung ditutup (policy dicabut). Status `completed`
+  HANYA boleh dicatat `service_role`; anggota yang memanggil RPC langsung
+  hanya dapat mencatat status non-completed. Kuota hanya menghitung baris
+  `logged_via_rpc = true`.
+  - SISA RISIKO (dicatat jujur): anggota masih dapat memanggil RPC
+    langsung untuk mencatat status non-completed (`failed`, `blocked`,
+    `rejected`, `not_configured`) sehingga log dapat berisi baris
+    non-completed yang bukan dari server action — baris itu tidak
+    memengaruhi kuota (kuota hanya menghitung `completed`) dan tidak
+    dapat dipakai sebagai provenance insert (insert mensyaratkan generasi
+    `completed` + hash yang cocok).
+- S4 — RECORDED DECISION: aplikasi TIDAK punya cron/worker yang berjalan,
+  dan batch ini TIDAK membuat cron/worker. Retensi 90 hari ditegakkan
+  lewat aksi pembersihan manual oleh operator
+  (`cleanupAiGenerationsAction` → RPC `cleanup_ai_generations`) dan teks
+  UI yang jujur ("pembersihan manual oleh operator — belum ada jadwal
+  otomatis"). Pembersihan otomatis masih butuh scheduled worker — tugas
+  terpisah, belum dijadwalkan.
+- S5 — Timeout 30 detik ditegakkan: pemanggilan adapter dibungkus
+  `AbortSignal.timeout(AI_ACTION_TIMEOUT_MS)` + race 30 detik
+  (`withAdapterTimeout`, galat bernama `AiTimeoutError`); bila timeout,
+  dicatat `failed`/`provider_error` dan ditampilkan pesan jelas.
+- S6 — Kuota ditegakkan atomik di `log_ai_generation` (advisory lock per
+  workspace + hitung ulang dalam transaksi yang sama); aplikasi tetap
+  memakai pra-pemeriksaan untuk UX. Skema menolak `enabled = true` +
+  `dailyLimit = 0` dan `AiSettingsForm` menampilkan peringatan.
+- S7 — Status baru `rejected` + kategori `forbidden` / `ai_disabled` /
+  `usage_limit`; penolakan pra-adapter (tanpa hak, AI nonaktif, kuota
+  habis, di luar scope brand) dicatat di log sebelum adapter dipanggil.
+- S8 — Brand scope campaign fail-closed: campaign dalam scope bila SEMUA
+  brand-nya dalam scope pemanggil (`campaignInBrandScope`); campaign
+  tanpa brand terlihat semua anggota (konsisten dengan aturan null pada
+  `brandInScope`). Field `brandId` mati dihapus dari input aksi AI.
+- S9 — Jalur token diwujudkan (bukan angka): kolom token diisi dari
+  respons adapter saat `completed`, ditampilkan di `AiGenerationsLog`,
+  dan anggaran token harian (nullable; null = belum ditetapkan) dapat
+  ditetapkan di pengaturan. Dengan NullAdapter, usage dilaporkan null —
+  angka tidak dikarang.

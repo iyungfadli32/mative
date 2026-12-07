@@ -1,5 +1,6 @@
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { PlanningShell } from "@/features/planning/components/PlanningShell";
+import { getCallerBrandScope } from "@/features/planning/context";
 import { can } from "@/lib/permissions";
 import type { WorkspaceRole } from "@/lib/permissions";
 import { AI_ACCESS_DENIED_ID, AI_TABLES_UNAVAILABLE_ID } from "@/features/ai/constants";
@@ -36,24 +37,19 @@ export default async function AiPage({
       description="Draft AI terstruktur dengan review manusia — ide, brief, draft, repurpose, checklist, rangkuman feedback, dan rangkuman campaign. Tanpa auto-publish/auto-approve."
     >
       {(ctx) => (
-        <AiContent
-          workspaceId={ctx.workspace.workspaceId}
-          role={ctx.role as WorkspaceRole}
-        />
+        <AiContent workspaceId={ctx.workspace.workspaceId} role={ctx.role as WorkspaceRole} />
       )}
     </PlanningShell>
   );
 }
 
-async function AiContent({
-  workspaceId,
-  role,
-}: {
-  workspaceId: string;
-  role: WorkspaceRole;
-}) {
+async function AiContent({ workspaceId, role }: { workspaceId: string; role: WorkspaceRole }) {
   const supabase = await getSupabaseServerClient();
   if (!supabase) return <p className="text-sm">Supabase belum dikonfigurasi.</p>;
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return <p className="text-sm">Anda harus masuk dulu.</p>;
   if (!can(role, "use_ai")) {
     return (
       <div
@@ -79,9 +75,11 @@ async function AiContent({
     );
   }
   const settings = await getAiSettings(supabase, workspaceId);
+  // S8 - Campaign di-scope ke brand pemanggil (fail-closed).
+  const brandScope = await getCallerBrandScope(workspaceId, user.id);
   const [itemsRes, campaignsRes] = await Promise.all([
     listAiContextItems(supabase, workspaceId),
-    listAiContextCampaigns(supabase, workspaceId),
+    listAiContextCampaigns(supabase, workspaceId, brandScope),
   ]);
   const canManageSettings = role === "owner" || role === "admin";
   const aiAvailable = getAiAdapter().providerId !== NULL_PROVIDER_ID;
@@ -97,7 +95,11 @@ async function AiContent({
         campaigns={campaignsRes.ok ? campaignsRes.data : []}
         disabled={!aiAvailable}
       />
-      <AiGenerationsLog generations={generationsRes.data} />
+      <AiGenerationsLog
+        generations={generationsRes.data}
+        workspaceId={workspaceId}
+        canCleanup={canManageSettings}
+      />
       {canManageSettings ? (
         <AiSettingsForm workspaceId={workspaceId} settings={settings} />
       ) : (

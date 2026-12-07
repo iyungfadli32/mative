@@ -965,7 +965,6 @@ export const aiActionInputSchema = z
       .default("id"),
     contextType: z.enum(["content_item", "campaign", "comment_thread", "manual"]),
     contextId: z.string().uuid("context_id tidak valid.").nullable().optional().default(null),
-    brandId: z.string().uuid("brand_id tidak valid.").nullable().optional().default(null),
     audience: z.string().trim().max(200, "audience maksimal 200 karakter.").optional().default(""),
     objective: z
       .string()
@@ -1067,15 +1066,35 @@ export const aiActionInputSchema = z
   });
 
 /** Pengaturan AI per workspace (workspace_settings key "ai", ASUMSI-8E). */
-export const aiSettingsSchema = z.object({
-  workspaceId: z.string().uuid("workspace_id tidak valid."),
-  enabled: z.enum(["true", "false"]).transform((v) => v === "true"),
-  dailyLimit: z.coerce
-    .number()
-    .int("Batas harian harus bilangan bulat.")
-    .min(0, "Batas harian minimal 0.")
-    .max(1000, "Batas harian maksimal 1000."),
-});
+export const aiSettingsSchema = z
+  .object({
+    workspaceId: z.string().uuid("workspace_id tidak valid."),
+    enabled: z.enum(["true", "false"]).transform((v) => v === "true"),
+    dailyLimit: z.coerce
+      .number()
+      .int("Batas harian harus bilangan bulat.")
+      .min(0, "Batas harian minimal 0.")
+      .max(1000, "Batas harian maksimal 1000."),
+    dailyTokenBudget: z.preprocess(
+      (v) => (v === "" || v === undefined ? null : v),
+      z.coerce
+        .number()
+        .int("Anggaran token harian harus bilangan bulat.")
+        .min(0, "Anggaran token harian minimal 0.")
+        .max(100000000, "Anggaran token harian maksimal 100.000.000.")
+        .nullable(),
+    ),
+  })
+  .superRefine((data, ctx) => {
+    if (data.enabled && data.dailyLimit === 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["dailyLimit"],
+        message:
+          "Batas harian 0 membuat AI aktif tetapi semua aksi ditolak. Tetapkan batas minimal 1 atau nonaktifkan AI.",
+      });
+    }
+  });
 
 /** Insert draft AI sebagai versi baru (RPC 0022 insert_ai_draft_version). */
 export const insertAiDraftVersionSchema = z.object({

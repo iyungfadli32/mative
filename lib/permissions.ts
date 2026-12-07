@@ -301,6 +301,17 @@ export function brandInScope(scope: BrandScope, brandId: string | null | undefin
   return scope.includes(brandId);
 }
 
+/**
+ * S8 - Brand scope untuk campaign (fail-closed).
+ * Campaign dalam scope bila SEMUA brand-nya dalam scope pemanggil.
+ * Campaign tanpa brand (brandIds kosong) terlihat semua anggota -
+ * konsisten dengan aturan brandId null pada brandInScope.
+ */
+export function campaignInBrandScope(scope: BrandScope, brandIds: string[]): boolean {
+  if (brandIds.length === 0) return true;
+  return brandIds.every((brandId) => brandInScope(scope, brandId));
+}
+
 /** Label Bahasa Indonesia untuk role (UI). */
 export const ROLE_LABELS: Record<WorkspaceRole, string> = {
   owner: "Pemilik",

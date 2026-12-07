@@ -14,7 +14,7 @@
  */
 import type { z } from "zod";
 import type { AiErrorCategory } from "./constants";
-import { AI_NOT_CONFIGURED_ID } from "./constants";
+import { AI_ACTION_TIMEOUT_MS, AI_NOT_CONFIGURED_ID } from "./constants";
 import type { AiMetricPayload } from "./types";
 
 // Provider "none" = adapter netral tanpa provider (AI NONAKTIF).
@@ -50,6 +50,7 @@ export type AiGenerateInput = {
   // agar provider (bila ada nanti) mengutip angka yang benar, dan agar
   // verifyGroundingNumbers bisa memeriksa output sebelum "completed".
   metrics?: AiMetricPayload;
+  signal?: AbortSignal;
 };
 
 export type AiSummarizeInput = {
@@ -106,4 +107,41 @@ export class NullAdapter implements AiAdapter {
  */
 export function getAiAdapter(): AiAdapter {
   return new NullAdapter();
+}
+
+/** Galat bernama saat pemanggilan adapter melewati batas waktu (S5). */
+export class AiTimeoutError extends Error {
+  constructor(timeoutMs: number) {
+    super(`Permintaan AI melewati batas waktu ${timeoutMs} ms`);
+    this.name = "AiTimeoutError";
+  }
+}
+
+/**
+ * S5 - Menegakkan batas waktu aksi AI (AI_ACTION_TIMEOUT_MS, default 30 dtk).
+ * Memberi adapter AbortSignal.timeout sekaligus membatasi janji (race) agar
+ * aksi tidak menggantung bila adapter mengabaikan signal. TimeoutError dari
+ * signal diubah menjadi AiTimeoutError agar mudah dikenali pemanggil.
+ */
+export async function withAdapterTimeout<T>(
+  run: (signal: AbortSignal) => Promise<T>,
+  timeoutMs: number = AI_ACTION_TIMEOUT_MS,
+): Promise<T> {
+  const signal = AbortSignal.timeout(timeoutMs);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      run(signal),
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new AiTimeoutError(timeoutMs)), timeoutMs);
+      }),
+    ]);
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError") {
+      throw new AiTimeoutError(timeoutMs);
+    }
+    throw error;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }

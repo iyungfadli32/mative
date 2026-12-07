@@ -22,7 +22,7 @@ function migrationFiles(): Array<{ name: string; sql: string }> {
 }
 
 describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
-  it("memiliki 44 migrasi berversi berurutan 0001—0044", () => {
+  it("memiliki 47 migrasi berversi berurutan 0001—0047", () => {
     const files = migrationFiles();
     expect(files.map((f) => f.name)).toEqual([
       "0001_profiles.sql",
@@ -69,6 +69,9 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       "0042_batch_s6_fix_confirm_version.sql",
       "0043_batch_s6_fix_cancel_reapproval.sql",
       "0044_batch_s7_invitation_pending_unique.sql",
+      "0045_batch_s8_fixes.sql",
+      "0046_fix_is_ws_member_overload.sql",
+      "0047_add_ai_generations_error_message.sql",
     ]);
   });
 
@@ -128,7 +131,9 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
         name === "0039_batch_s4_version_lock.sql" ||
         name === "0041_batch_s6_fixes.sql" ||
         name === "0042_batch_s6_fix_confirm_version.sql" ||
-        name === "0043_batch_s6_fix_cancel_reapproval.sql"
+        name === "0043_batch_s6_fix_cancel_reapproval.sql" ||
+        name === "0045_batch_s8_fixes.sql" ||
+        name === "0046_fix_is_ws_member_overload.sql"
       ) {
         expect(sql, `${name} tidak boleh membuat tabel`).not.toMatch(/create table/i);
         expect(sql, `${name} harus berisi fungsi RPC`).toMatch(/create or replace function/i);
@@ -137,6 +142,11 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       // 0044 hanya mengganti constraint unik dengan indeks unik parsial
       // (tanpa tabel/fungsi/policy baru; RLS dan policy tabel tidak berubah).
       if (name === "0044_batch_s7_invitation_pending_unique.sql") {
+        continue;
+      }
+      // 0047 hanya menambah kolom error_message (tanpa tabel/fungsi/policy
+      // baru; RLS dan policy tabel tidak berubah).
+      if (name === "0047_add_ai_generations_error_message.sql") {
         continue;
       }
       if (!/create table/i.test(sql)) {
@@ -164,7 +174,8 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
         name === "0019_brands_insert_scope_fix.sql" ||
         name === "0023_ai_generations_select_policy_fix.sql" ||
         name === "0039_batch_s4_version_lock.sql" ||
-        name === "0044_batch_s7_invitation_pending_unique.sql"
+        name === "0044_batch_s7_invitation_pending_unique.sql" ||
+        name === "0047_add_ai_generations_error_message.sql"
       )
         continue;
       expect(sql, `${name} harus revoke grant default`).toMatch(/revoke all on/i);
@@ -998,6 +1009,51 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
     expect(m23NoComments, "viewer_client TIDAK BOLEH ada di kode 0023").not.toContain(
       "viewer_client",
     );
+  });
+
+  it("migrasi 0045 menutup INSERT langsung + RPC log_ai_generation atomik (Batch S-8)", () => {
+    const m45 = migrationFiles().find((f) => f.name === "0045_batch_s8_fixes.sql")?.sql ?? "";
+    expect(m45).toContain("add column if not exists output_hash");
+    expect(m45).toContain("create or replace function public.log_ai_generation");
+    expect(m45).toContain("create or replace function public.insert_ai_draft_version");
+    expect(m45).toContain("revoke all on public.ai_generations");
+    expect(m45).toContain("AI_USAGE_LIMIT");
+    expect(m45).toContain("content_matches_generation");
+    expect(m45).toContain("rejected");
+  });
+
+  it("migrasi 0046 mendefinisikan overload is_ws_member 3-argumen (Batch S-8)", () => {
+    const m46 =
+      migrationFiles().find((f) => f.name === "0046_fix_is_ws_member_overload.sql")?.sql ?? "";
+    expect(m46).toContain(
+      "create or replace function public.is_ws_member(p_ws_id uuid, p_user_id uuid, p_roles text[]",
+    );
+    expect(m46).toContain(
+      "revoke all on function public.is_ws_member(uuid, uuid, text[]) from public",
+    );
+    expect(m46).toContain(
+      "grant execute on function public.is_ws_member(uuid, uuid, text[]) to authenticated, service_role",
+    );
+  });
+
+  it("migrasi 0047 menambah kolom error_message di ai_generations (Batch S-8)", () => {
+    const m47 =
+      migrationFiles().find((f) => f.name === "0047_add_ai_generations_error_message.sql")?.sql ??
+      "";
+    expect(m47).toContain(
+      "alter table public.ai_generations add column if not exists error_message text",
+    );
+  });
+
+  it("pgTAP 25 ada dengan plan(31)", () => {
+    const test25 = readFileSync(
+      path.join(APP_ROOT, "supabase/tests/25_batch_s8_fixes.sql"),
+      "utf8",
+    );
+    expect(test25).toContain("select plan(31);");
+    expect(test25).toContain("select * from finish();");
+    expect(test25).toContain("log_ai_generation");
+    expect(test25).toContain("rollback;");
   });
 
   it("pgTAP 07 ada dengan plan(77) + pola placeholder yang benar", () => {
