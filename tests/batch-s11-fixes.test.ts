@@ -16,14 +16,23 @@ function exists(rel: string): boolean {
 describe("batch S-11: S-1 health check memeriksa database", () => {
   const health = src("app/api/health/route.ts");
 
-  it("melakukan head query murah ke workspaces dengan timeout singkat", () => {
-    expect(health).toContain('.from("workspaces")');
+  it("melakukan head request ringan ke PostgREST dengan timeout singkat", () => {
+    expect(health).toContain("/rest/v1/workspaces");
     expect(health).toContain("AbortSignal.timeout");
+    expect(health).toContain('export const dynamic = "force-dynamic"');
   });
 
-  it("mengembalikan 503 + status degraded bila DB tidak sehat", () => {
+  it("mengembalikan 503 + status degraded bila DB tidak terjangkau", () => {
     expect(health).toContain('"degraded"');
     expect(health).toContain("503");
+    expect(health).toContain('"unconfigured"');
+  });
+
+  it("membedakan kunci tidak valid (401) dari database yang menjawab (403/404)", () => {
+    expect(health).toContain('"unauthorized"');
+    expect(health).toContain("401");
+    expect(health).toContain("403");
+    expect(health).toContain("404");
   });
 
   it("tidak memakai service key dan tidak menyebut URL Supabase", () => {
