@@ -32,8 +32,9 @@ export default async function DashboardPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const user = await getCurrentUser();
-  const workspaces = await listMyWorkspaces();
+  // Paralel (S-11/S-2): keduanya independen; getCurrentUser() dan
+  // listMyWorkspaces() masing-masing ter-memoisasi per request.
+  const [user, workspaces] = await Promise.all([getCurrentUser(), listMyWorkspaces()]);
   const sp = await searchParams;
   const workspaceParam = typeof sp.workspace === "string" ? sp.workspace : undefined;
   // Workspace aktif mengikuti ?workspace= bila pemanggil memang member di

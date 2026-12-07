@@ -35,18 +35,20 @@ const PUBLIC_PREFIXES = [
 
 // Halaman auth yang dilempar ke /dashboard bila pengguna sudah masuk.
 // /reset-password sengaja tidak ada di sini (lihat komentar di atas).
-const AUTH_REDIRECT_PREFIXES = [
-  "/masuk",
-  "/daftar",
-  "/lupa-password",
-  "/kirim-ulang",
-];
+const AUTH_REDIRECT_PREFIXES = ["/masuk", "/daftar", "/lupa-password", "/kirim-ulang"];
 
 function matchesPrefix(pathname: string, prefixes: string[]) {
-  return prefixes.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-  );
+  return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
+
+/**
+ * Batas waktu validasi sesi di middleware (S-11/S-4). auth.getUser()
+ * memvalidasi token ke server Supabase di setiap request; tanpa batas,
+ * request menggantung bila Supabase lambat. getUser SENGAJA dipertahankan
+ * (bukan getClaims/JWT lokal) agar sesi yang dicabut langsung ditolak
+ * oleh server; timeout di sini hanya circuit-breaker.
+ */
+const PROXY_AUTH_TIMEOUT_MS = 10_000;
 
 export async function proxy(request: NextRequest) {
   const response = NextResponse.next({ request });
@@ -66,9 +68,26 @@ export async function proxy(request: NextRequest) {
           );
         },
       },
+      global: {
+        fetch: (input: RequestInfo | URL, init?: RequestInit) =>
+          fetch(input, {
+            ...init,
+            signal: init?.signal ?? AbortSignal.timeout(PROXY_AUTH_TIMEOUT_MS),
+          }),
+      },
     },
   );
-  const { data } = await supabase.auth.getUser();
+  // Bila validasi sesi gagal/timeout, perlakukan sebagai anonim
+  // (fail-closed): rute privat mengarah ke /masuk, rute publik lanjut
+  // seperti biasa. Perilaku route guard tidak berubah.
+  let sessionUser: { id: string } | null = null;
+  try {
+    const { data } = await supabase.auth.getUser();
+    sessionUser = data.user;
+  } catch {
+    sessionUser = null;
+  }
+  const data = { user: sessionUser };
   const pathname = request.nextUrl.pathname;
   const isPublic = pathname === "/" || matchesPrefix(pathname, PUBLIC_PREFIXES);
 
@@ -94,7 +113,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"
-  ],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
 };

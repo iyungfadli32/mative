@@ -153,7 +153,11 @@ export type ContentStatusEvent = {
   from_status: string | null;
   to_status: string;
   kind: "production" | "distribution";
-  placement_id: string | null;
+  // Bukan kolom DB (S-11/S-3): tabel content_status_events tidak punya
+  // kolom ini, jadi query tidak pernah mengembalikannya. Opsional agar
+  // select eksplisit tetap lolos typecheck; jangan dipakai sebagai sumber
+  // kebenaran (nilai dari query selalu undefined).
+  placement_id?: string | null;
   actor_user_id: string | null;
   reason: string | null;
   occurred_at: string;

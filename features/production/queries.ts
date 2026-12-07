@@ -24,6 +24,24 @@ import type {
   TaskWithRelations,
 } from "./types";
 
+/**
+ * Daftar kolom eksplisit per tabel (S-11/S-3) — mengikuti pola JOB_COLUMNS
+ * di features/publishing/queries.ts. Lihat catatan di
+ * features/planning/queries.ts untuk aturan pemilihannya.
+ */
+const TASK_COLUMNS =
+  "id, workspace_id, parent_type, parent_id, title, description, assignee_user_id, created_by, due_at, priority, status, estimate_minutes, created_at, updated_at";
+const TASK_CHECKLIST_ITEM_COLUMNS =
+  "id, task_id, title, sort_order, is_done, completed_by, completed_at, created_at, updated_at";
+const BRIEF_TEMPLATE_COLUMNS =
+  "id, workspace_id, name, schema_json, is_default, created_at, updated_at";
+const ASSET_COLUMNS =
+  "id, workspace_id, storage_bucket, object_key, original_filename, mime_type, byte_size, width, height, duration_ms, checksum, rights_notes, license_expiry_at, uploaded_by, processing_status, created_at, updated_at";
+const COMMENT_COLUMNS =
+  "id, workspace_id, target_type, target_id, parent_comment_id, body, author_user_id, edited_at, deleted_at, deleted_by, created_at, updated_at";
+const NOTIFICATION_COLUMNS =
+  "id, workspace_id, recipient_user_id, type, title, body, target_type, target_id, read_at, created_at, updated_at";
+
 function isMissingTable(error: { code?: string; message?: string } | null): boolean {
   if (!error) return false;
   return (
@@ -101,7 +119,7 @@ export async function listTasks(
   } catch {
     total = 0;
   }
-  let taskQuery = supabase.from("tasks").select("*").eq("workspace_id", workspaceId);
+  let taskQuery = supabase.from("tasks").select(TASK_COLUMNS).eq("workspace_id", workspaceId);
   if (opts?.status) taskQuery = taskQuery.eq("status", opts.status);
   if (opts?.assigneeUserId) taskQuery = taskQuery.eq("assignee_user_id", opts.assigneeUserId);
   if (search) taskQuery = taskQuery.ilike("title", `%${search}%`);
@@ -117,7 +135,7 @@ export async function listTasks(
     runQuery<TaskChecklistItem[]>(
       supabase
         .from("task_checklist_items")
-        .select("*")
+        .select(TASK_CHECKLIST_ITEM_COLUMNS)
         .in(
           "task_id",
           result.data.map((t) => t.id),
@@ -195,7 +213,7 @@ export async function getTaskDetail(
   taskId: string,
 ): Promise<QueryResult<TaskWithRelations | null>> {
   const result = await runQuery<Task | null>(
-    supabase.from("tasks").select("*").eq("id", taskId).single(),
+    supabase.from("tasks").select(TASK_COLUMNS).eq("id", taskId).single(),
     null,
   );
   if (result.error || !result.data) return result;
@@ -203,7 +221,7 @@ export async function getTaskDetail(
     runQuery<TaskChecklistItem[]>(
       supabase
         .from("task_checklist_items")
-        .select("*")
+        .select(TASK_CHECKLIST_ITEM_COLUMNS)
         .eq("task_id", taskId)
         .order("sort_order", { ascending: true }),
       [],
@@ -234,7 +252,7 @@ export async function listBriefTemplates(
   return runQuery<BriefTemplate[]>(
     supabase
       .from("brief_templates")
-      .select("*")
+      .select(BRIEF_TEMPLATE_COLUMNS)
       .eq("workspace_id", workspaceId)
       .order("is_default", { ascending: false })
       .order("name", { ascending: true }),
@@ -250,7 +268,7 @@ export async function getDefaultBriefTemplate(
   return runQuery<BriefTemplate | null>(
     supabase
       .from("brief_templates")
-      .select("*")
+      .select(BRIEF_TEMPLATE_COLUMNS)
       .eq("workspace_id", workspaceId)
       .eq("is_default", true)
       .single(),
@@ -306,7 +324,7 @@ export async function listAssets(
   } catch {
     total = 0;
   }
-  let assetQuery = supabase.from("assets").select("*").eq("workspace_id", workspaceId);
+  let assetQuery = supabase.from("assets").select(ASSET_COLUMNS).eq("workspace_id", workspaceId);
   if (kindMimePattern) assetQuery = assetQuery.ilike("mime_type", kindMimePattern);
   if (opts?.status) assetQuery = assetQuery.eq("processing_status", opts.status);
   if (search) assetQuery = assetQuery.ilike("original_filename", `%${search}%`);
@@ -324,7 +342,7 @@ export async function listContentAssets(
   const result = await runQuery<ContentAsset[]>(
     supabase
       .from("content_assets")
-      .select("*, asset:assets(*)")
+      .select(`*, asset:assets(${ASSET_COLUMNS})`)
       .eq("content_item_id", contentItemId)
       .order("sort_order", { ascending: true }),
     [],
@@ -376,7 +394,7 @@ export async function listComments(
   const result = await runQuery<Comment[]>(
     supabase
       .from("comments")
-      .select("*")
+      .select(COMMENT_COLUMNS)
       .eq("target_type", targetType)
       .eq("target_id", targetId)
       .order("created_at", { ascending: true })
@@ -451,7 +469,7 @@ export async function listMyNotifications(
   const result = await runQuery<AppNotification[]>(
     supabase
       .from("notifications")
-      .select("*")
+      .select(NOTIFICATION_COLUMNS)
       .eq("recipient_user_id", userId)
       .order("created_at", { ascending: false })
       .range(offset, offset + limit - 1),

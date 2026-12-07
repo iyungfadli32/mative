@@ -7,13 +7,21 @@
  * eksplisit (mis. undangan). Jangan pernah mengimpor file ini dari
  * komponen client.
  */
+import { cache } from "react";
 import { createServerClient } from "@supabase/ssr";
 import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { envStatus, getSupabasePublicKey } from "@/lib/env";
 
-export async function getSupabaseServerClient(): Promise<SupabaseClient | null> {
+/**
+ * Batas waktu tiap permintaan jaringan Supabase (S-11/S-4).
+ * Tanpa batas, request menggantung sampai batas platform bila Supabase
+ * lambat. Sinyal pemanggil (mis. health check) tetap dihormati bila ada.
+ */
+export const SUPABASE_FETCH_TIMEOUT_MS = 15_000;
+
+async function createSupabaseServerClient(): Promise<SupabaseClient | null> {
   if (!envStatus.supabaseConfigured) return null;
   const cookieStore = await cookies();
   return createServerClient(
@@ -46,14 +54,26 @@ export async function getSupabaseServerClient(): Promise<SupabaseClient | null> 
       // revalidatePath, baca server tetap segar.
       global: {
         fetch: (input: RequestInfo | URL, init?: RequestInit) =>
-          fetch(input, { ...init, cache: "no-store" }),
+          fetch(input, {
+            ...init,
+            cache: "no-store",
+            signal: init?.signal ?? AbortSignal.timeout(SUPABASE_FETCH_TIMEOUT_MS),
+          }),
       },
     },
   );
 }
 
+/**
+ * Memoisasi per request (S-11/S-2): satu render boleh memanggil
+ * getSupabaseServerClient() berkali-kali (halaman detail konten
+ * memanggilnya 7x); cache() dari React membuat semuanya memakai satu
+ * klien yang sama dalam satu request.
+ */
+export const getSupabaseServerClient = cache(createSupabaseServerClient);
+
 /** Client admin (service role). null bila key tidak tersedia. Server-only. */
-export function getSupabaseAdminClient(): SupabaseClient | null {
+function createSupabaseAdminClient(): SupabaseClient | null {
   if (!envStatus.supabaseConfigured || !envStatus.serviceRoleConfigured) {
     return null;
   }
@@ -64,8 +84,11 @@ export function getSupabaseAdminClient(): SupabaseClient | null {
   );
 }
 
+/** Memoisasi per request (S-11/S-2): klien admin tidak membawa cookie. */
+export const getSupabaseAdminClient = cache(createSupabaseAdminClient);
+
 /** Pengguna dari sesi saat ini, atau null bila belum login / belum dikonfigurasi. */
-export async function getCurrentUser() {
+async function fetchCurrentUser() {
   const supabase = await getSupabaseServerClient();
   if (!supabase) return null;
   const {
@@ -73,3 +96,10 @@ export async function getCurrentUser() {
   } = await supabase.auth.getUser();
   return user;
 }
+
+/**
+ * Memoisasi per request (S-11/S-2): auth.getUser() adalah round-trip
+ * ke Supabase; tanpa memo, tiap pemanggil (halaman, konteks, aksi
+ * tenancy) membayarnya berulang dalam satu render.
+ */
+export const getCurrentUser = cache(fetchCurrentUser);

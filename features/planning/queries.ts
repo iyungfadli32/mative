@@ -5,6 +5,7 @@
  * { unavailable: true } — halaman menampilkan pesan jujur, BUKAN crash.
  * TIDAK ADA query yang menulis; TIDAK ADA service-role di sini.
  */
+import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PlanningFilters } from "./search";
 import { applyContentFilters, matchesContentSearch } from "./search";
@@ -24,6 +25,33 @@ import type {
 } from "./types";
 import { buildKpis } from "@/features/dashboard/kpis";
 import type { DashboardKpis } from "@/features/dashboard/kpis";
+
+/**
+ * Daftar kolom eksplisit per tabel (S-11/S-3) — mengikuti pola JOB_COLUMNS
+ * di features/publishing/queries.ts. Mengganti select bintang agar PostgREST
+ * tidak mengirim kolom yang tidak dibaca (mis. capability_checked_at di
+ * social_channels, ai_assisted/ai_content_hash di content_versions).
+ * Daftar ini = kolom tipe TS yang ada di DB; kolom yang hanya ada di tipe
+ * (mis. placement_id di ContentStatusEvent, authorName/mentions di
+ * Comment) TIDAK dipilih karena bukan kolom DB — nilainya tetap seperti
+ * sebelum (undefined / diisi kode setelah query).
+ */
+const BRAND_COLUMNS =
+  "id, workspace_id, name, slug, description, logo_asset_id, status, brand_settings, created_at, updated_at";
+const SOCIAL_CHANNEL_COLUMNS =
+  "id, brand_id, platform, account_name, handle, provider_account_id, connection_status, capability_snapshot, timezone, created_at, updated_at";
+const CONTENT_PILLAR_COLUMNS =
+  "id, workspace_id, brand_id, name, description, color_token, active, created_at, updated_at";
+const AUDIENCE_COLUMNS = "id, workspace_id, name, description, attributes, created_at, updated_at";
+const CAMPAIGN_COLUMNS =
+  "id, workspace_id, name, objective, audience_id, start_at, end_at, status, owner_user_id, target_metrics, created_at, updated_at";
+const IDEA_COLUMNS =
+  "id, workspace_id, brand_id, title, source_type, notes, tags, status, owner_user_id, converted_content_item_id, created_at, updated_at";
+const CONTENT_VERSION_COLUMNS =
+  "id, content_item_id, version_number, brief_snapshot, script, caption, cta, creative_notes, change_summary, created_by, created_at";
+const CONTENT_STATUS_EVENT_COLUMNS =
+  "id, content_item_id, from_status, to_status, kind, actor_user_id, reason, occurred_at, created_at";
+const TAG_COLUMNS = "id, workspace_id, name, slug, color_token, created_at, updated_at";
 
 function isMissingTable(error: { code?: string; message?: string } | null): boolean {
   if (!error) return false;
@@ -65,7 +93,7 @@ export async function listBrands(
   return runQuery<Brand[]>(
     supabase
       .from("brands")
-      .select("*")
+      .select(BRAND_COLUMNS)
       .eq("workspace_id", workspaceId)
       .order("name", { ascending: true }),
     [],
@@ -80,7 +108,7 @@ export async function listChannels(
   return runQuery<SocialChannel[]>(
     supabase
       .from("social_channels")
-      .select("*")
+      .select(SOCIAL_CHANNEL_COLUMNS)
       .in("brand_id", brandIds)
       .order("platform", { ascending: true }),
     [],
@@ -94,7 +122,7 @@ export async function listPillars(
   return runQuery<ContentPillar[]>(
     supabase
       .from("content_pillars")
-      .select("*")
+      .select(CONTENT_PILLAR_COLUMNS)
       .eq("workspace_id", workspaceId)
       .order("name", { ascending: true }),
     [],
@@ -108,7 +136,7 @@ export async function listAudiences(
   return runQuery<Audience[]>(
     supabase
       .from("audiences")
-      .select("*")
+      .select(AUDIENCE_COLUMNS)
       .eq("workspace_id", workspaceId)
       .order("name", { ascending: true }),
     [],
@@ -122,7 +150,7 @@ export async function listCampaigns(
   return runQuery<Campaign[]>(
     supabase
       .from("campaigns")
-      .select("*")
+      .select(CAMPAIGN_COLUMNS)
       .eq("workspace_id", workspaceId)
       .order("created_at", { ascending: false }),
     [],
@@ -146,7 +174,7 @@ export async function listIdeas(
   return runQuery<Idea[]>(
     supabase
       .from("ideas")
-      .select("*")
+      .select(IDEA_COLUMNS)
       .eq("workspace_id", workspaceId)
       .order("created_at", { ascending: false }),
     [],
@@ -246,7 +274,7 @@ export async function getContentItemDetail(
   const versions = await runQuery<ContentVersion[]>(
     supabase
       .from("content_versions")
-      .select("*")
+      .select(CONTENT_VERSION_COLUMNS)
       .eq("content_item_id", contentItemId)
       .order("version_number", { ascending: false }),
     [],
@@ -254,7 +282,7 @@ export async function getContentItemDetail(
   const events = await runQuery<ContentStatusEvent[]>(
     supabase
       .from("content_status_events")
-      .select("*")
+      .select(CONTENT_STATUS_EVENT_COLUMNS)
       .eq("content_item_id", contentItemId)
       .order("occurred_at", { ascending: false })
       .limit(100),
@@ -263,7 +291,7 @@ export async function getContentItemDetail(
   const tags = await runQuery<Tag[]>(
     supabase
       .from("content_tags")
-      .select("tag:tags(*)")
+      .select(`tag:tags(${TAG_COLUMNS})`)
       .eq("content_item_id", contentItemId)
       .then((res) => ({
         data: ((res.data ?? []) as unknown as Array<{ tag: Tag }>)
@@ -479,7 +507,7 @@ export async function searchPlanning(
 }
 
 /** Anggota workspace + nama tampilan (untuk filter owner/assignee). */
-export async function listWorkspaceMembers(
+async function fetchWorkspaceMembers(
   supabase: SupabaseClient,
   workspaceId: string,
 ): Promise<Array<{ userId: string; role: string; displayName: string }>> {
@@ -510,6 +538,15 @@ export async function listWorkspaceMembers(
     return [];
   }
 }
+
+/**
+ * Memoisasi per request (S-11/S-2): halaman detail konten memanggil
+ * listWorkspaceMembers() dari beberapa tab server component; cache()
+ * membuat query keanggotaan yang identik hanya berjalan sekali per
+ * request. Kunci memo adalah (klien, workspaceId); klien adalah
+ * singleton per request berkat getSupabaseServerClient() yang ter-cache.
+ */
+export const listWorkspaceMembers = cache(fetchWorkspaceMembers);
 
 /** KPI dashboard dari record nyata (Phase 2: content + placement nyata). */
 export async function getDashboardKpis(

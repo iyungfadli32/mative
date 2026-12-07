@@ -6,7 +6,7 @@
  * workspace dibuat); bila tidak ada, workspace pertama yang bisa diakses.
  */
 import { cookies } from "next/headers";
-import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { getCurrentUser, getSupabaseServerClient } from "@/lib/supabase/server";
 import { ACTIVE_WORKSPACE_COOKIE } from "@/features/planning/active-workspace-cookie";
 import { listMyWorkspaces } from "@/features/tenancy/actions";
 import type { WorkspaceMembership } from "./types";
@@ -25,11 +25,9 @@ export type PlanningContext = {
 export async function getPlanningContext(
   requestedWorkspaceId?: string,
 ): Promise<PlanningContext | null> {
-  const supabase = await getSupabaseServerClient();
-  if (!supabase) return null;
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getCurrentUser() ter-memoisasi per request (S-11/S-2): konteks ini
+  // dipanggil berulang dalam satu render bersama listMyWorkspaces().
+  const user = await getCurrentUser();
   if (!user) return null;
   const mine = await listMyWorkspaces();
   if (mine.length === 0) return null;
@@ -48,9 +46,7 @@ export async function getPlanningContext(
     (requestedWorkspaceId
       ? workspaces.find((w) => w.workspaceId === requestedWorkspaceId)
       : undefined) ??
-    (cookieWorkspaceId
-      ? workspaces.find((w) => w.workspaceId === cookieWorkspaceId)
-      : undefined) ??
+    (cookieWorkspaceId ? workspaces.find((w) => w.workspaceId === cookieWorkspaceId) : undefined) ??
     workspaces[0];
   if (!workspace) return null;
   const requestedWorkspaceNotMember =

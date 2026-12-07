@@ -1,4 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
+
+/** Batas waktu eksekusi rute (S-11/S-4): ekspor besar bisa lama; tanpa batas, worker terpotong di tengah oleh batas platform. */
+export const maxDuration = 60;
 import { can } from "@/lib/permissions";
 import type { WorkspaceRole } from "@/lib/permissions";
 import { z } from "zod";

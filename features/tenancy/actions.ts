@@ -1,10 +1,16 @@
 "use server";
 
+import { cache } from "react";
+
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { ACTIVE_WORKSPACE_COOKIE } from "@/features/planning/active-workspace-cookie";
 import { createHash, randomBytes } from "node:crypto";
-import { getSupabaseServerClient, getSupabaseAdminClient } from "@/lib/supabase/server";
+import {
+  getCurrentUser,
+  getSupabaseServerClient,
+  getSupabaseAdminClient,
+} from "@/lib/supabase/server";
 import {
   organizationSchema,
   workspaceSchema,
@@ -28,9 +34,9 @@ export type ActionResult = { ok: boolean; message: string };
 async function requireUser() {
   const supabase = await getSupabaseServerClient();
   if (!supabase) return { supabase: null, user: null };
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getCurrentUser() ter-memoisasi per request (S-11/S-2): tanpa ini tiap
+  // aksi tenancy membayar satu round-trip auth.getUser() lagi.
+  const user = await getCurrentUser();
   return { supabase, user };
 }
 
@@ -169,14 +175,25 @@ export async function createWorkspaceAction(
   return { ok: true, message: "Workspace dibuat." };
 }
 
-/** Daftar workspace yang bisa diakses pengguna saat ini (lewat RLS). */
-export async function listMyWorkspaces() {
-  const { supabase, user } = await requireUser();
-  if (!supabase || !user) return [];
+/**
+ * Query daftar workspace dimemoisasi per request (S-11/S-2): dashboard,
+ * konteks perencanaan, dan AppShell semuanya memanggil listMyWorkspaces()
+ * dalam satu render; tanpa memo, query yang sama diulang. Kunci memo
+ * adalah id pengguna (hasilnya milik pengguna itu).
+ */
+/** Bentuk satu baris hasil listMyWorkspaces (dipakai getPlanningContext). */
+export type MyWorkspace = {
+  role: string;
+  workspace: { id: string; name: string; slug: string; timezone: string };
+};
+
+const fetchMyWorkspaces = cache(async (userId: string): Promise<MyWorkspace[]> => {
+  const supabase = await getSupabaseServerClient();
+  if (!supabase) return [];
   const { data } = await supabase
     .from("workspace_members")
     .select("workspace_role, workspaces(id, name, slug, timezone)")
-    .eq("user_id", user.id)
+    .eq("user_id", userId)
     .eq("membership_status", "active")
     // Urutan DETERMINISTIK (defect e2e 2026-11-19): tanpa ORDER BY,
     // "workspace pertama" (dipakai getPlanningContext + AppShell saat
@@ -193,6 +210,13 @@ export async function listMyWorkspaces() {
       timezone: string;
     },
   }));
+});
+
+/** Daftar workspace yang bisa diakses pengguna saat ini (lewat RLS). */
+export async function listMyWorkspaces(): Promise<MyWorkspace[]> {
+  const { user } = await requireUser();
+  if (!user) return [];
+  return fetchMyWorkspaces(user.id);
 }
 
 export async function inviteMemberAction(
@@ -223,66 +247,66 @@ export async function inviteMemberAction(
   if (!callerRole || !canInvite(callerRole as never)) {
     return { ok: false, message: "Hanya owner/admin yang boleh mengundang anggota." };
   }
-    // T-3: hanya owner workspace yang boleh mengundang owner baru.
-    if (parsed.data.role === "owner" && callerRole !== "owner") {
-      return { ok: false, message: "Hanya owner workspace yang boleh mengundang owner baru." };
-    }
-    // S-8: tolak duplikat dengan pesan ramah sebelum insert (constraint unique
-    // tetap jadi penahan terakhir; lihat pemetaan error 23505 di bawah).
-    const { data: pendingInvite } = await supabase
-      .from("workspace_invitations")
-      .select("id")
-      .eq("workspace_id", parsed.data.workspaceId)
-      .eq("email", parsed.data.email)
-      .eq("status", "pending")
-      .gt("expires_at", new Date().toISOString())
-      .maybeSingle();
-    if (pendingInvite) {
-      return {
-        ok: false,
-        message:
-          "Undangan untuk email ini masih menunggu. Cabut undangan lama sebelum mengirim yang baru.",
-      };
-    }
-    const { count: pendingCount } = await supabase
-      .from("workspace_invitations")
-      .select("id", { count: "exact", head: true })
-      .eq("workspace_id", parsed.data.workspaceId)
-      .eq("status", "pending")
-      .gt("expires_at", new Date().toISOString());
-    if ((pendingCount ?? 0) >= MAX_PENDING_INVITATIONS_PER_WORKSPACE) {
-      return {
-        ok: false,
-        message:
-          "Batas " +
-          String(MAX_PENDING_INVITATIONS_PER_WORKSPACE) +
-          " undangan menunggu per workspace tercapai. Cabut undangan lama sebelum mengirim yang baru.",
-      };
-    }
-    const adminForCheck = getSupabaseAdminClient();
-    if (adminForCheck) {
-      const { data: listedUsers } = await adminForCheck.auth.admin.listUsers({
-        perPage: 1000,
-      });
-      const existingUser = listedUsers?.users.find(
-        (candidate) => candidate.email?.toLowerCase() === parsed.data.email.toLowerCase(),
-      );
-      if (existingUser) {
-        const { data: existingMember } = await supabase
-          .from("workspace_members")
-          .select("id")
-          .eq("workspace_id", parsed.data.workspaceId)
-.eq("user_id", existingUser.id)
-          .eq("membership_status", "active")
-          .maybeSingle();
-        if (existingMember) {
-          return {
-            ok: false,
-            message: "Email ini sudah menjadi anggota aktif workspace.",
-          };
-        }
+  // T-3: hanya owner workspace yang boleh mengundang owner baru.
+  if (parsed.data.role === "owner" && callerRole !== "owner") {
+    return { ok: false, message: "Hanya owner workspace yang boleh mengundang owner baru." };
+  }
+  // S-8: tolak duplikat dengan pesan ramah sebelum insert (constraint unique
+  // tetap jadi penahan terakhir; lihat pemetaan error 23505 di bawah).
+  const { data: pendingInvite } = await supabase
+    .from("workspace_invitations")
+    .select("id")
+    .eq("workspace_id", parsed.data.workspaceId)
+    .eq("email", parsed.data.email)
+    .eq("status", "pending")
+    .gt("expires_at", new Date().toISOString())
+    .maybeSingle();
+  if (pendingInvite) {
+    return {
+      ok: false,
+      message:
+        "Undangan untuk email ini masih menunggu. Cabut undangan lama sebelum mengirim yang baru.",
+    };
+  }
+  const { count: pendingCount } = await supabase
+    .from("workspace_invitations")
+    .select("id", { count: "exact", head: true })
+    .eq("workspace_id", parsed.data.workspaceId)
+    .eq("status", "pending")
+    .gt("expires_at", new Date().toISOString());
+  if ((pendingCount ?? 0) >= MAX_PENDING_INVITATIONS_PER_WORKSPACE) {
+    return {
+      ok: false,
+      message:
+        "Batas " +
+        String(MAX_PENDING_INVITATIONS_PER_WORKSPACE) +
+        " undangan menunggu per workspace tercapai. Cabut undangan lama sebelum mengirim yang baru.",
+    };
+  }
+  const adminForCheck = getSupabaseAdminClient();
+  if (adminForCheck) {
+    const { data: listedUsers } = await adminForCheck.auth.admin.listUsers({
+      perPage: 1000,
+    });
+    const existingUser = listedUsers?.users.find(
+      (candidate) => candidate.email?.toLowerCase() === parsed.data.email.toLowerCase(),
+    );
+    if (existingUser) {
+      const { data: existingMember } = await supabase
+        .from("workspace_members")
+        .select("id")
+        .eq("workspace_id", parsed.data.workspaceId)
+        .eq("user_id", existingUser.id)
+        .eq("membership_status", "active")
+        .maybeSingle();
+      if (existingMember) {
+        return {
+          ok: false,
+          message: "Email ini sudah menjadi anggota aktif workspace.",
+        };
       }
     }
+  }
   // viewer_client TIDAK BOLEH diundang sebagai anggota workspace biasa?
   // Boleh — viewer_client adalah role baseline; aksesnya tetap dibatasi
   // ke resource yang dibagikan eksplisit (portal). Tidak ada pengecualian di sini.
@@ -298,40 +322,40 @@ export async function inviteMemberAction(
     invited_by: user.id,
     status: "pending",
   });
-    if (error) {
-      console.error("[tenancy] gagal membuat undangan", error.message);
-      if (error.code === "23505") {
-        return {
-          ok: false,
-          message:
-            "Undangan untuk email ini masih menunggu. Cabut undangan lama sebelum mengirim yang baru.",
-        };
-      }
-      return { ok: false, message: "Gagal membuat undangan. Coba lagi." };
+  if (error) {
+    console.error("[tenancy] gagal membuat undangan", error.message);
+    if (error.code === "23505") {
+      return {
+        ok: false,
+        message:
+          "Undangan untuk email ini masih menunggu. Cabut undangan lama sebelum mengirim yang baru.",
+      };
     }
-    // S-5: email adalah jalur utama bila service-role tersedia; bila
-    // pengiriman email gagal (atau service-role belum terpasang), token
-    // ditampilkan SEKALI ke pengundang untuk diteruskan manual.
-    const admin = getSupabaseAdminClient();
-    const emailResult = admin
-      ? await admin.auth.admin.inviteUserByEmail(parsed.data.email, {
-          data: { workspace_id: parsed.data.workspaceId, role: parsed.data.role },
-        })
-      : null;
-    if (emailResult?.error) {
-      console.error("[tenancy] gagal mengirim email undangan", emailResult.error.message);
-    }
-    revalidatePath("/pengaturan/anggota");
-    if (admin && !emailResult?.error) {
-      return { ok: true, message: "Undangan dibuat dan email undangan dikirim." };
-    }
-    return {
-      ok: true,
-      message: admin
-        ? "Undangan dibuat, tetapi email gagal dikirim. Salin tautan undangan di bawah untuk diteruskan manual."
-        : "Undangan dibuat (email otomatis belum dikonfigurasi — salin tautan di bawah untuk diteruskan manual).",
-      inviteToken: token,
-    };
+    return { ok: false, message: "Gagal membuat undangan. Coba lagi." };
+  }
+  // S-5: email adalah jalur utama bila service-role tersedia; bila
+  // pengiriman email gagal (atau service-role belum terpasang), token
+  // ditampilkan SEKALI ke pengundang untuk diteruskan manual.
+  const admin = getSupabaseAdminClient();
+  const emailResult = admin
+    ? await admin.auth.admin.inviteUserByEmail(parsed.data.email, {
+        data: { workspace_id: parsed.data.workspaceId, role: parsed.data.role },
+      })
+    : null;
+  if (emailResult?.error) {
+    console.error("[tenancy] gagal mengirim email undangan", emailResult.error.message);
+  }
+  revalidatePath("/pengaturan/anggota");
+  if (admin && !emailResult?.error) {
+    return { ok: true, message: "Undangan dibuat dan email undangan dikirim." };
+  }
+  return {
+    ok: true,
+    message: admin
+      ? "Undangan dibuat, tetapi email gagal dikirim. Salin tautan undangan di bawah untuk diteruskan manual."
+      : "Undangan dibuat (email otomatis belum dikonfigurasi — salin tautan di bawah untuk diteruskan manual).",
+    inviteToken: token,
+  };
 }
 
 /** S-7: mencabut undangan dengan pemeriksaan peran + hasil yang jujur. */
