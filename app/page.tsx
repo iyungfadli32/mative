@@ -1,6 +1,8 @@
 import { Button } from "@/components/ui/Button";
 import { envStatus } from "@/lib/env";
 
+export const metadata = { title: "Beranda" };
+
 /**
  * Halaman muka MaTive (publik). Bukan landing pemasaran penuh — itu di luar
  * scope Phase 1. Menjelaskan produk + status fondasi secara jujur.
@@ -30,11 +32,8 @@ export default function HomePage() {
         </Button>
       </div>
       <div className="mt-10 rounded-2xl border border-[var(--mt-border)] bg-[var(--mt-surface)] p-5">
-        <h2 className="text-base font-semibold">Status fondasi — Phase 1 (DRAF)</h2>
+        <h2 className="text-base font-semibold">MaTive sudah live</h2>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-[var(--mt-text-muted)]">
-          <li>
-            Repo, CI, design tokens (13 token sementara), komponen primitif, app shell responsif.
-          </li>
           <li>Auth + organisasi/workspace + undangan + RBAC 9 role + RLS (migrasi tertulis).</li>
           <li>
             Client portal dasar untuk viewer_client (hanya resource yang dibagikan eksplisit).
@@ -46,8 +45,8 @@ export default function HomePage() {
               : "belum dikonfigurasi — isi .env.local dari dashboard Supabase (lihat .env.example)."}
           </li>
           <li>
-            Modul konten, kalender, board, approval, publishing, analytics, dan AI menyusul di
-            fasenya — tombolnya disabled dengan alasan, bukan palsu.
+            Perencanaan, konten, kalender, board, approval, publishing, analitik, dan AI sudah
+            tersedia setelah masuk.
           </li>
         </ul>
       </div>

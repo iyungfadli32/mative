@@ -24,6 +24,8 @@ import { can } from "@/lib/permissions";
 import type { WorkspaceRole } from "@/lib/permissions";
 import { formatInTimezone } from "@/lib/time";
 
+export const metadata = { title: "Tugas" };
+
 /**
  * Task Center (P3-06): tab Tugas Saya / Semua Task, buat task + checklist,
  * pindah status mengikuti mesin ADR-0009 §2, notifikasi saya.

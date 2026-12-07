@@ -13,6 +13,8 @@ import { formatInTimezone } from "@/lib/time";
  */
 import ProfileForm from "@/app/(app)/profil/ProfileForm";
 
+export const metadata = { title: "Profil" };
+
 type ProfileRow = {
   display_name: string | null;
   locale: string | null;

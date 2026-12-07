@@ -10,6 +10,8 @@ import { defaultDateRange } from "@/features/analytics/metrics";
 import { listBrandsForWorkspace, listImportSubjects } from "@/features/analytics/queries";
 import { ImportAnalyticsForm } from "@/features/analytics/components/ImportAnalyticsForm";
 
+export const metadata = { title: "Impor Analitik" };
+
 /**
  * Impor analytics CSV — app/(app)/analitik/impor/page.tsx (P7-05).
  * Satu CSV = satu snapshot = satu periode. Hanya peran import_analytics
@@ -66,8 +68,8 @@ async function ImporContent({
         role="alert"
         className="rounded-2xl border border-[var(--mt-amber-500)] bg-[var(--mt-surface)] p-4 text-sm"
       >
-        ⚠️ Peran Anda tidak boleh mengimpor analytics. Minta owner/admin/manager/strategist
-        atau analis workspace ini yang mengimpor.
+        ⚠️ Peran Anda tidak boleh mengimpor analytics. Minta owner/admin/manager/strategist atau
+        analis workspace ini yang mengimpor.
       </div>
     );
   }

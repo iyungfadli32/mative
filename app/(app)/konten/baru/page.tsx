@@ -7,6 +7,8 @@ import { PLANNING_TABLES_UNAVAILABLE_ID } from "@/features/planning/context";
 import { canCreateEditContent } from "@/features/planning/transitions";
 import type { WorkspaceRole } from "@/lib/permissions";
 
+export const metadata = { title: "Konten Baru" };
+
 /** Buat konten baru (P2-09) — otomatis membuat versi v1 lewat RPC 0008. */
 export default async function KontenBaruPage({
   searchParams,

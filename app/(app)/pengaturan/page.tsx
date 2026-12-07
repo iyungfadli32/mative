@@ -6,6 +6,8 @@ import { AppShell } from "@/components/layout/AppShell";
 import { getClientCommentsAllowed } from "@/features/production/queries";
 import { ClientCommentsToggle } from "@/features/production/components/ClientCommentsToggle";
 
+export const metadata = { title: "Pengaturan" };
+
 export default async function PengaturanPage() {
   const user = await getCurrentUser();
   const workspaces = await listMyWorkspaces();

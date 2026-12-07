@@ -4,6 +4,8 @@ import { signOutAction } from "@/features/identity/auth";
 import { AppShell } from "@/components/layout/AppShell";
 import Link from "next/link";
 
+export const metadata = { title: "Lainnya" };
+
 /** Halaman "Lainnya" mobile — tautan ke semua halaman MaTive. */
 export default async function LainnyaPage() {
   const user = await getCurrentUser();

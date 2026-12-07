@@ -23,6 +23,8 @@ import {
 } from "@/features/planning/constants";
 import type { WorkspaceRole } from "@/lib/permissions";
 
+export const metadata = { title: "Kalender" };
+
 /**
  * Kalender Month + Agenda (P2-11). Membaca record kanonis yang sama dengan
  * board. Week/Day/List ditunda (ADR-0008 §1) — hanya Month + Agenda.

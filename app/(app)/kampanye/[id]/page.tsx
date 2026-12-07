@@ -39,6 +39,8 @@ import {
   UnlinkContentButton,
 } from "./CampaignDetailForms";
 
+export const metadata = { title: "Detail Kampanye" };
+
 export default async function CampaignDetailPage({
   params,
   searchParams,

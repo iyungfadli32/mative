@@ -17,6 +17,8 @@ import { getAiAdapter, NULL_PROVIDER_ID } from "@/features/ai/adapter";
 import { AiGenerationsLog } from "@/features/ai/components/AiGenerationsLog";
 import { AiSettingsForm } from "@/features/ai/components/AiSettingsForm";
 
+export const metadata = { title: "AI" };
+
 /**
  * Asisten AI — app/(app)/ai/page.tsx (P8-02/8.4/8.11).
  * AI NONAKTIF (Keputusan #11): halaman menampilkan setup state yang

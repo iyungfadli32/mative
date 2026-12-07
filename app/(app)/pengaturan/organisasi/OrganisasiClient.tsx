@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { StatusMessage } from "@/components/ui/Toast";
 import { createOrganizationAction, createWorkspaceAction } from "@/features/tenancy/actions";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
@@ -46,12 +47,7 @@ export default function OrganisasiPage({
             required
           />
           {orgState.message ? (
-            <p
-              role={orgState.ok ? "status" : "alert"}
-              className="text-sm text-[var(--mt-teal-700)]"
-            >
-              {orgState.message}
-            </p>
+            <StatusMessage ok={orgState.ok}>{orgState.message}</StatusMessage>
           ) : null}
           <Button type="submit" loading={orgPending} disabled={!envStatus.supabaseConfigured}>
             Buat organisasi
@@ -117,9 +113,7 @@ export default function OrganisasiPage({
           />
           <input type="hidden" name="defaultLocale" value="id" />
           {wsState.message ? (
-            <p role={wsState.ok ? "status" : "alert"} className="text-sm text-[var(--mt-teal-700)]">
-              {wsState.message}
-            </p>
+            <StatusMessage ok={wsState.ok}>{wsState.message}</StatusMessage>
           ) : null}
           <Button
             type="submit"

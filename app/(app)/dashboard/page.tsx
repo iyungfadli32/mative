@@ -19,6 +19,8 @@ import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { QueryErrorBanner } from "@/components/ui/QueryErrorBanner";
 
+export const metadata = { title: "Dashboard" };
+
 /**
  * Dashboard / Command Center shell — P1-13 (Dok 02 §3).
  * KPI dari record nyata SAJA; Phase 2: dihitung dari content_items +

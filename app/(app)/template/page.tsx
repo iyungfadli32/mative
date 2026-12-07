@@ -20,6 +20,8 @@ import {
   DeleteTemplateForm,
 } from "./TemplateForms";
 
+export const metadata = { title: "Template Brief" };
+
 export default async function TemplatePage({
   searchParams,
 }: {

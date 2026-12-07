@@ -15,26 +15,30 @@ export function Dialog({
   title,
   description,
   children,
+  initialFocusRef,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   description?: string;
   children: ReactNode;
+  /** Elemen yang menerima fokus awal saat dialog dibuka; bila tidak diisi, fokus ke tombol tutup (S-9/S-5). */
+  initialFocusRef?: { readonly current: HTMLElement | null };
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
 
-  // Fokus awal ke tombol tutup; saat ditutup, fokus kembali ke pemicu (H-1).
+  // Fokus awal ke initialFocusRef (bila diisi) atau tombol tutup; saat
+  // ditutup, fokus kembali ke pemicu (H-1).
   useEffect(() => {
     if (!open) return;
     triggerRef.current = document.activeElement as HTMLElement | null;
-    closeRef.current?.focus();
+    (initialFocusRef?.current ?? closeRef.current)?.focus();
     return () => {
       triggerRef.current?.focus();
     };
-  }, [open]);
+  }, [open, initialFocusRef]);
 
   useEffect(() => {
     if (!open) return;
@@ -95,34 +99,76 @@ export function Dialog({
 
 /**
  * Popover — panel kecil yang dibuka/tutup lewat tombol pemicu.
- * Dipakai untuk menu profil / filter ringkas. Menutup dengan Escape.
+ * Menutup saat Escape atau klik di luar panel dan pemicu; fokus kembali
+ * ke pemicu saat ditutup lewat keyboard (S-9/S-1, dulu F-08).
+ * Panel adalah grup tautan/tombol biasa sehingga isinya dijangkau Tab
+ * seperti tautan biasa.
  */
+export function isOutsideClick(
+  target: Node | null,
+  container: { contains(node: Node | null): boolean } | null,
+): boolean {
+  if (!container || !target) return false;
+  return !container.contains(target);
+}
+
 export function Popover({
   open,
   onClose,
   label,
+  id,
+  triggerRef,
   children,
   className,
 }: {
   open: boolean;
   onClose: () => void;
   label: string;
+  id?: string;
+  triggerRef?: { readonly current: HTMLElement | null };
   children: ReactNode;
   className?: string;
 }) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const returnFocusRef = useRef(false);
+  const wasOpenRef = useRef(false);
   useEffect(() => {
     if (!open) return;
+    const trigger = triggerRef?.current ?? (document.activeElement as HTMLElement | null);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        // Tutup lewat keyboard: fokus kembali ke pemicu.
+        returnFocusRef.current = true;
+        onClose();
+      }
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (!isOutsideClick(target, panelRef.current)) return;
+      // Klik pada pemicu bukan klik-di-luar: biarkan onClick pemicu yang bekerja.
+      if (trigger && target && trigger.contains(target)) return;
+      onClose();
     };
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [open, onClose, triggerRef]);
+  useEffect(() => {
+    if (wasOpenRef.current && !open && returnFocusRef.current) {
+      returnFocusRef.current = false;
+      const trigger = triggerRef?.current ?? (document.activeElement as HTMLElement | null);
+      trigger?.focus();
+    }
+    wasOpenRef.current = open;
+  }, [open, triggerRef]);
   if (!open) return null;
   return (
     <div
-      role="menu"
+      ref={panelRef}
+      id={id}
       aria-label={label}
       className={cn(
         "absolute right-0 z-40 mt-2 w-64 rounded-xl border border-[var(--mt-border)]",

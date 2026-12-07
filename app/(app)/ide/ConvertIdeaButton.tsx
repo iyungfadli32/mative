@@ -67,7 +67,10 @@ export function ConvertIdeaButton({
         </form>
       ) : null}
       {state.message ? (
-        <span role={state.ok ? "status" : "alert"} className="text-xs">
+        <span
+          role={state.ok ? "status" : "alert"}
+          className={state.ok ? "text-xs text-teal-800" : "text-xs text-[var(--mt-rose-700)]"}
+        >
           {state.message}
           {state.ok && state.contentItemId ? (
             <>

@@ -13,6 +13,8 @@ import { IdeaStatusForm } from "@/features/planning/components/IdeaStatusForm";
 import { ConvertIdeaButton } from "./ConvertIdeaButton";
 import { IdeaForm } from "./IdeaForm";
 
+export const metadata = { title: "Ide" };
+
 /**
  * Ide — inbox (P3-04): filter status/brand/owner + detail ide + konversi
  * ke konten (satu transaksi RPC 0008). Ide yang sudah dikonversi tidak

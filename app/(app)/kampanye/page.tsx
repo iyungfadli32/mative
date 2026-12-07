@@ -18,6 +18,8 @@ import { parseTargetMetricsLenient } from "@/lib/validation/schemas";
 import { CampaignForm } from "./CampaignForm";
 import { CampaignCsvExportButton, CampaignCsvImportForm } from "./CampaignCsvForms";
 
+export const metadata = { title: "Kampanye" };
+
 /** Campaign dasar (P2-07) + tautan campaign_brands. */
 export default async function KampanyePage({
   searchParams,

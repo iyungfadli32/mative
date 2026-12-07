@@ -7,6 +7,8 @@ import { StatusBadge } from "@/components/ui/Badges";
 import { formatInTimezone } from "@/lib/time";
 import { ClientReviewPanel } from "@/features/approval/components/ClientReviewPanel";
 
+export const metadata = { title: "Portal Klien" };
+
 /**
  * Detail share portal — P1-16 + P4-14.
  * RLS menolak bila share ini bukan milik pemanggil (getPortalShare → null).

@@ -10,6 +10,8 @@ import { parseAnalyticsParams } from "@/features/analytics/params";
 import { getDashboardSummary } from "@/features/analytics/queries";
 import { AnalyticsDashboard } from "@/features/analytics/components/AnalyticsDashboard";
 
+export const metadata = { title: "Analitik" };
+
 /**
  * Dashboard analytics — app/(app)/analitik/page.tsx (P7-05).
  * Rentang default 30 hari terakhir (terlihat di form). Tanpa periode

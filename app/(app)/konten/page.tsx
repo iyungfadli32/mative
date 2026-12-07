@@ -22,6 +22,8 @@ import { PRODUCTION_STATUS_LABELS, PLATFORM_LABELS } from "@/features/planning/c
 import type { WorkspaceRole } from "@/lib/permissions";
 import { formatInTimezone } from "@/lib/time";
 
+export const metadata = { title: "Konten" };
+
 /** Konten — daftar content item kanonis + filter URL (P2-09/P2-13). */
 export default async function KontenPage({
   searchParams,

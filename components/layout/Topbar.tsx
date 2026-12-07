@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { withWorkspace } from "@/features/planning/workspace-url";
 import { useActiveWorkspaceId } from "@/features/planning/use-active-workspace-id";
@@ -33,6 +33,8 @@ export function Topbar({
   onSignOut: () => void;
 }) {
   const [profileOpen, setProfileOpen] = useState(false);
+  const bellButtonRef = useRef<HTMLButtonElement | null>(null);
+  const profileButtonRef = useRef<HTMLButtonElement | null>(null);
   // Perbaikan (c) T-4: lonceng notifikasi -- badge belum dibaca + daftar 10
   // terbaru. Dimuat saat Topbar dipasang dan setiap kali lonceng dibuka.
   const [bellOpen, setBellOpen] = useState(false);
@@ -104,8 +106,9 @@ export function Topbar({
           aria-label={
             bellUnread > 0 ? "Notifikasi (" + bellUnread + " belum dibaca)" : "Notifikasi"
           }
+          ref={bellButtonRef}
           aria-expanded={bellOpen}
-          aria-haspopup="menu"
+          aria-controls="panel-notifikasi"
           onClick={() => {
             const next = !bellOpen;
             setBellOpen(next);
@@ -128,7 +131,13 @@ export function Topbar({
             </span>
           ) : null}
         </Button>
-        <Popover open={bellOpen} onClose={() => setBellOpen(false)} label="Notifikasi">
+        <Popover
+          open={bellOpen}
+          onClose={() => setBellOpen(false)}
+          label="Notifikasi"
+          id="panel-notifikasi"
+          triggerRef={bellButtonRef}
+        >
           <p className="px-3 py-2 text-sm font-semibold">Notifikasi</p>
           {bellItems.length === 0 ? (
             <p className="px-3 py-2 text-sm text-[var(--mt-text-muted)]">
@@ -184,8 +193,9 @@ export function Topbar({
           variant="ghost"
           size="sm"
           onClick={() => setProfileOpen((v) => !v)}
+          ref={profileButtonRef}
           aria-expanded={profileOpen}
-          aria-haspopup="menu"
+          aria-controls="menu-profil"
           aria-label="Menu profil"
         >
           <span
@@ -198,7 +208,13 @@ export function Topbar({
             {userEmail ?? "Belum masuk"}
           </span>
         </Button>
-        <Popover open={profileOpen} onClose={() => setProfileOpen(false)} label="Menu profil">
+        <Popover
+          open={profileOpen}
+          onClose={() => setProfileOpen(false)}
+          label="Menu profil"
+          id="menu-profil"
+          triggerRef={profileButtonRef}
+        >
           <Link
             href={withWorkspace("/profil", activeWorkspaceId)}
             className="block rounded-lg px-3 py-2 text-sm hover:bg-[var(--mt-canvas)]"

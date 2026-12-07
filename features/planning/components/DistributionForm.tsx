@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
+import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
 import { transitionDistributionAction } from "../actions";
 import type { DistributionStatus } from "../constants";
@@ -26,6 +27,15 @@ export function DistributionForm({
     ok: false,
     message: "",
   });
+  const toast = useToast();
+  useEffect(() => {
+    if (!state.message) return;
+    if (state.ok) {
+      toast.success(state.message);
+    } else {
+      toast.error(state.message);
+    }
+  }, [state, toast]);
   if (targets.length === 0) {
     return (
       <p className="text-xs text-[var(--mt-text-muted)]">
@@ -57,11 +67,6 @@ export function DistributionForm({
       <Button type="submit" size="sm" loading={pending}>
         Ubah
       </Button>
-      {state.message ? (
-        <span role={state.ok ? "status" : "alert"} className="text-xs">
-          {state.message}
-        </span>
-      ) : null}
     </form>
   );
 }

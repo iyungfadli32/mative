@@ -8,6 +8,8 @@ import { listChannelsWithCapabilities } from "@/features/integrations/queries";
 import { INTEGRATIONS_TABLES_UNAVAILABLE_ID } from "@/features/integrations/constants";
 import { IntegrationsList } from "@/features/integrations/components/IntegrationsList";
 
+export const metadata = { title: "Integrasi" };
+
 /**
  * Integrasi — app/(app)/integrasi/page.tsx (P7-05).
  * SEMUA platform DISABLED (ASUMSI-7B/7F): halaman ini menampilkan

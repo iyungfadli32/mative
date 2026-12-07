@@ -16,6 +16,8 @@ import { canCreateEditContent } from "@/features/planning/transitions";
 import { dateKeyInTimezone } from "@/features/planning/calendar";
 import type { WorkspaceRole } from "@/lib/permissions";
 
+export const metadata = { title: "Board" };
+
 /**
  * Board Kanban (P2-12). Stage mengikuti production_status; WIP tanpa batas.
  * Membaca record kanonis yang sama dengan kalender (R2-01).

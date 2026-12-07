@@ -11,6 +11,8 @@ import AnggotaClient, {
 import { canInvite, type WorkspaceRole } from "@/lib/permissions";
 import { EmptyState } from "@/components/ui/States";
 
+export const metadata = { title: "Anggota" };
+
 export default async function PengaturanAnggotaPage({
   searchParams,
 }: {

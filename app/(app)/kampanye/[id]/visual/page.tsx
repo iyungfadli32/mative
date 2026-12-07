@@ -18,6 +18,8 @@ import {
 import { CAMPAIGN_TABLES_UNAVAILABLE_ID } from "@/features/campaign/constants";
 import VisualPlannerClient from "@/features/visual-planner/components/VisualPlannerClient";
 
+export const metadata = { title: "Visual Kampanye" };
+
 export default async function VisualPlannerPage({
   params,
   searchParams,

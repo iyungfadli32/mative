@@ -63,6 +63,8 @@ import type { WorkspaceRole } from "@/lib/permissions";
 import type { BriefSnapshot } from "@/lib/validation/schemas";
 import { formatInTimezone } from "@/lib/time";
 
+export const metadata = { title: "Detail Konten" };
+
 /** Tab Content Workspace / Editor (P3-11, P4-04): tab server-rendered (?tab=).
  * Default overview. Approval hadir sebagai tab penuh mulai Phase 4. */
 export default async function KontenDetailPage({

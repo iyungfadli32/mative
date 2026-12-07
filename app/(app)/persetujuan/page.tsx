@@ -18,6 +18,8 @@ import {
 } from "@/features/approval/components/ApprovalCenterClient";
 import { ApprovalSettingsForm } from "@/features/approval/components/ApprovalSettingsForm";
 
+export const metadata = { title: "Persetujuan" };
+
 /**
  * Approval Center (P4-08/P4-09, M4.1): antrean Menunggu saya / Semua
  * tertunda / Disetujui / Minta revisi / Ditolak + kartu request +

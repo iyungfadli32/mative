@@ -1,6 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { Dialog } from "@/components/ui/Dialog";
+import { useToast } from "@/components/ui/Toast";
 import {
   inviteMemberAction,
   removeMemberAction,
@@ -142,14 +144,79 @@ function RemoveMemberForm({
   formAction: (formData: FormData) => void;
   pending: boolean;
 }) {
+  // Konfirmasi hapus anggota (S-9/S-5): aksi destruktif tidak lagi satu klik.
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const cancelRef = useRef<HTMLButtonElement | null>(null);
   if (!canRemove) return <span className="text-[var(--mt-text-muted)]">—</span>;
   return (
-    <form action={formAction}>
+    <form action={formAction} onSubmit={() => setConfirmOpen(false)}>
       <input type="hidden" name="workspaceId" value={workspaceId} />
       <input type="hidden" name="memberId" value={member.id} />
-      <Button type="submit" variant="secondary" size="sm" loading={pending}>
+      <Button type="button" variant="secondary" size="sm" onClick={() => setConfirmOpen(true)}>
         Hapus
       </Button>
+      <Dialog
+        open={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        title="Hapus anggota?"
+        description={`Hapus ${member.email} dari workspace? Aksi ini langsung mencabut aksesnya dan tidak bisa dibatalkan.`}
+        initialFocusRef={cancelRef}
+      >
+        <div className="flex justify-end gap-2">
+          <Button
+            ref={cancelRef}
+            type="button"
+            variant="secondary"
+            onClick={() => setConfirmOpen(false)}
+          >
+            Batal
+          </Button>
+          <Button type="submit" variant="danger" loading={pending}>
+            Hapus anggota
+          </Button>
+        </div>
+      </Dialog>
+    </form>
+  );
+}
+
+function RevokeInvitationForm({
+  invitationId,
+  formAction,
+}: {
+  invitationId: string;
+  formAction: (formData: FormData) => void;
+}) {
+  // Konfirmasi cabut undangan (S-9/S-5): aksi destruktif tidak lagi satu klik.
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const cancelRef = useRef<HTMLButtonElement | null>(null);
+  return (
+    <form action={formAction} onSubmit={() => setConfirmOpen(false)}>
+      <input type="hidden" name="invitationId" value={invitationId} />
+      <Button type="button" variant="secondary" size="sm" onClick={() => setConfirmOpen(true)}>
+        Cabut
+      </Button>
+      <Dialog
+        open={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        title="Cabut undangan?"
+        description="Undangan yang dicabut tidak bisa dipakai lagi. Calon anggota harus diundang ulang untuk bergabung."
+        initialFocusRef={cancelRef}
+      >
+        <div className="flex justify-end gap-2">
+          <Button
+            ref={cancelRef}
+            type="button"
+            variant="secondary"
+            onClick={() => setConfirmOpen(false)}
+          >
+            Batal
+          </Button>
+          <Button type="submit" variant="danger">
+            Cabut undangan
+          </Button>
+        </div>
+      </Dialog>
     </form>
   );
 }
@@ -208,6 +275,35 @@ export default function AnggotaClient({
     message: "",
   });
 
+  // Umpan balik undang/hapus/cabut lewat toast (S-9/S-2): pesan inline dihapus
+  // supaya hasil aksi tetap terlihat sesudah revalidasi (baris terhapus ikut
+  // ter-unmount) dan sukses/gagal bisa dibedakan secara visual.
+  const toast = useToast();
+  useEffect(() => {
+    if (!state.message) return;
+    if (state.ok) {
+      toast.success(state.message);
+    } else {
+      toast.error(state.message);
+    }
+  }, [state, toast]);
+  useEffect(() => {
+    if (!removeState.message) return;
+    if (removeState.ok) {
+      toast.success(removeState.message);
+    } else {
+      toast.error(removeState.message);
+    }
+  }, [removeState, toast]);
+  useEffect(() => {
+    if (!revokeState.message) return;
+    if (revokeState.ok) {
+      toast.success(revokeState.message);
+    } else {
+      toast.error(revokeState.message);
+    }
+  }, [revokeState, toast]);
+
   return (
     <div className="flex flex-col gap-6">
       <section className="rounded-2xl border border-[var(--mt-border)] bg-[var(--mt-surface)] p-5">
@@ -250,38 +346,38 @@ export default function AnggotaClient({
               ))}
             </select>
           </div>
-          {state.message ? (
-            <p role={state.ok ? "status" : "alert"} className="text-sm text-[var(--mt-teal-700)]">
-              {state.message}
-            </p>
-          ) : null}
-        {manualInvite ? (
-          <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status">
-            <p className="font-medium">Tautan undangan - hanya ditampilkan sekali.</p>
-            <p className="mt-1">
-              Email undangan gagal dikirim atau belum dikonfigurasi. Salin tautan ini
-              dan teruskan secara manual; tautan hilang setelah ditutup.
-            </p>
-            <code className="mt-2 block break-all rounded bg-white px-2 py-1">{manualInvite}</code>
-            <div className="mt-2 flex gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => {
-                  void navigator.clipboard.writeText(manualInvite).then(
-                    () => setCopied(true),
-                    () => setCopied(false),
-                  );
-                }}
-              >
-                {copied ? "Disalin" : "Salin tautan"}
-              </Button>
-              <Button type="button" variant="ghost" onClick={() => setManualInvite(null)}>
-                Tutup
-              </Button>
+          {manualInvite ? (
+            <div
+              className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
+              role="status"
+            >
+              <p className="font-medium">Tautan undangan - hanya ditampilkan sekali.</p>
+              <p className="mt-1">
+                Email undangan gagal dikirim atau belum dikonfigurasi. Salin tautan ini dan teruskan
+                secara manual; tautan hilang setelah ditutup.
+              </p>
+              <code className="mt-2 block break-all rounded bg-white px-2 py-1">
+                {manualInvite}
+              </code>
+              <div className="mt-2 flex gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(manualInvite).then(
+                      () => setCopied(true),
+                      () => setCopied(false),
+                    );
+                  }}
+                >
+                  {copied ? "Disalin" : "Salin tautan"}
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => setManualInvite(null)}>
+                  Tutup
+                </Button>
+              </div>
             </div>
-          </div>
-        ) : null}
+          ) : null}
           <Button
             type="submit"
             loading={pending}
@@ -294,14 +390,6 @@ export default function AnggotaClient({
 
       <section>
         <h2 className="text-lg font-semibold">Anggota workspace</h2>
-        {removeState.message ? (
-          <p
-            role={removeState.ok ? "status" : "alert"}
-            className="mt-3 rounded-xl border border-[var(--mt-border)] p-3 text-sm"
-          >
-            {removeState.message}
-          </p>
-        ) : null}
         <div className="mt-3">
           <DataTable<MemberRow>
             caption="Daftar anggota workspace"
@@ -353,11 +441,6 @@ export default function AnggotaClient({
       </section>
 
       <section>
-        {revokeState.message ? (
-          <p role={revokeState.ok ? "status" : "alert"} className="text-sm text-[var(--mt-stone-600)]">
-            {revokeState.message}
-          </p>
-        ) : null}
         <h2 className="text-lg font-semibold">Undangan</h2>
         <div className="mt-3">
           <DataTable<InvitationRow>
@@ -391,12 +474,7 @@ export default function AnggotaClient({
                 header: "Aksi",
                 render: (r) =>
                   r.status === "pending" ? (
-                    <form action={revokeFormAction}>
-                      <input type="hidden" name="invitationId" value={r.id} />
-                      <Button type="submit" variant="secondary" size="sm">
-                        Cabut
-                      </Button>
-                    </form>
+                    <RevokeInvitationForm invitationId={r.id} formAction={revokeFormAction} />
                   ) : (
                     <span className="text-[var(--mt-text-muted)]">—</span>
                   ),

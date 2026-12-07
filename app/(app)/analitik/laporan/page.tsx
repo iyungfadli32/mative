@@ -20,6 +20,8 @@ import {
 import { AnalyticsReports } from "@/features/analytics/components/AnalyticsReports";
 import { QueryErrorBanner } from "@/components/ui/QueryErrorBanner";
 
+export const metadata = { title: "Laporan" };
+
 /**
  * 5 laporan analytics — app/(app)/analitik/laporan/page.tsx (P7-05).
  * Ekspor CSV dulu (tanpa PDF). Filter brand opsional (?brand=<uuid>).

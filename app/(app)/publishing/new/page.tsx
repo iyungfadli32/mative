@@ -8,6 +8,8 @@ import { getActivePublishingJobForPlacement, runPreflight } from "@/features/pub
 import { CreateJobForm } from "@/features/publishing/components/CreateJobForm";
 import { utcIsoToZonedWallClock } from "@/features/publishing/utils";
 
+export const metadata = { title: "Jadwalkan Publishing" };
+
 /**
  * Buat job publikasi dari placement — app/(app)/publishing/new/page.tsx (P6-05).
  * Dibuka dari placement di halaman konten (?placementId=…).

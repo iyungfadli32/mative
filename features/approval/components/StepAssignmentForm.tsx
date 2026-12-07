@@ -80,7 +80,10 @@ export function StepAssignmentForm({
           Simpan penugasan
         </Button>
         {state.message ? (
-          <span role={state.ok ? "status" : "alert"} className="text-xs">
+          <span
+            role={state.ok ? "status" : "alert"}
+            className={state.ok ? "text-xs text-teal-800" : "text-xs text-[var(--mt-rose-700)]"}
+          >
             {state.message}
           </span>
         ) : null}

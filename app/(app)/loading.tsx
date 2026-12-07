@@ -10,7 +10,7 @@ import { LoadingSkeleton } from "@/components/ui/States";
  */
 export default function AppLoading() {
   return (
-    <div className="flex h-dvh overflow-hidden bg-[var(--mt-canvas)]" aria-hidden="true">
+    <div className="flex h-dvh overflow-hidden bg-[var(--mt-canvas)]">
       {/* Sidebar skeleton — tampil md ke atas, seperti AppSidebar */}
       <div className="hidden h-full w-[248px] flex-col bg-[var(--mt-navy-950)] p-4 md:flex">
         <div className="h-8 w-3/4 animate-pulse rounded bg-white/15" />
@@ -31,10 +31,10 @@ export default function AppLoading() {
           <p role="status" className="text-sm text-[var(--mt-text-muted)]">
             Memuat halaman…
           </p>
-          <div className="mt-4">
+          <div className="mt-4" aria-hidden="true">
             <LoadingSkeleton lines={3} label="Memuat halaman…" />
           </div>
-          <div className="mt-4 grid gap-4 lg:grid-cols-3">
+          <div className="mt-4 grid gap-4 lg:grid-cols-3" aria-hidden="true">
             <LoadingSkeleton lines={2} label="Memuat halaman…" />
             <LoadingSkeleton lines={2} label="Memuat halaman…" />
             <LoadingSkeleton lines={2} label="Memuat halaman…" />

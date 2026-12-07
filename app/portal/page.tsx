@@ -7,6 +7,8 @@ import { StatusBadge } from "@/components/ui/Badges";
 import { formatInTimezone } from "@/lib/time";
 import { envStatus, SUPABASE_NOT_CONFIGURED_ID } from "@/lib/env";
 
+export const metadata = { title: "Portal Klien" };
+
 /**
  * Portal Klien — P1-16 (Keputusan #12).
  * Login portal memakai auth yang sama; role viewer_client.

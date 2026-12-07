@@ -8,6 +8,8 @@ import { canManageBrandsChannels } from "@/features/planning/transitions";
 import type { WorkspaceRole } from "@/lib/permissions";
 import { BrandForm } from "./BrandForm";
 
+export const metadata = { title: "Merek" };
+
 /** Merek — CRUD brand per workspace (P2-04). */
 export default async function MerekPage({
   searchParams,

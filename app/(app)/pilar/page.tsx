@@ -8,6 +8,8 @@ import { canManagePillarsCampaigns } from "@/features/planning/transitions";
 import type { WorkspaceRole } from "@/lib/permissions";
 import { AudienceForm, PillarForm } from "./PilarForms";
 
+export const metadata = { title: "Pilar" };
+
 /** Pilar + Audiens dasar (P2-06). */
 export default async function PilarPage({
   searchParams,

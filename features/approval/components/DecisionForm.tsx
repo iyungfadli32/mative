@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
+import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
 import { decideApprovalAction } from "@/features/approval/actions";
 import { APPROVAL_DECISION_LABELS } from "@/features/approval/constants";
@@ -28,6 +29,16 @@ export function DecisionForm({
     ok: false,
     message: "",
   });
+  const toast = useToast();
+  useEffect(() => {
+    if (!state.message) return;
+    if (state.ok) {
+      toast.success(state.message);
+    } else {
+      toast.error(state.message);
+    }
+  }, [state, toast]);
+
   return (
     <form
       action={formAction}
@@ -66,11 +77,6 @@ export function DecisionForm({
         <Button type="submit" size="sm" loading={pending} disabled={disabled}>
           Kirim keputusan
         </Button>
-        {state.message ? (
-          <span role={state.ok ? "status" : "alert"} className="text-xs">
-            {state.message}
-          </span>
-        ) : null}
       </div>
       <p className="text-xs text-[var(--mt-text-muted)]">
         Keputusan tercatat permanen (append-only) dan tidak bisa diubah atau dihapus.

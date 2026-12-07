@@ -6,6 +6,8 @@ import { listPublishingJobs } from "@/features/publishing/queries";
 import { PublishingQueue } from "@/features/publishing/components/PublishingQueue";
 import { PUBLISHING_TABLES_UNAVAILABLE_ID } from "@/features/publishing/constants";
 
+export const metadata = { title: "Publishing" };
+
 /**
  * Antrean publishing — app/(app)/publishing/page.tsx (P6-05).
  * Worker lokal (P6-06): job jatuh tempo diproses saat halaman dimuat

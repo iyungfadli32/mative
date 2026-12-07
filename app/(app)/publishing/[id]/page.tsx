@@ -7,6 +7,8 @@ import { getPublishingJob } from "@/features/publishing/queries";
 import { JobDetail } from "@/features/publishing/components/JobDetail";
 import { PUBLISHING_TABLES_UNAVAILABLE_ID } from "@/features/publishing/constants";
 
+export const metadata = { title: "Detail Publishing" };
+
 /** Detail job publishing — app/(app)/publishing/[id]/page.tsx (P6-05). */
 export default async function PublishingDetailPage({
   params,

@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
+import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
 import { clientCommentAction } from "@/features/approval/actions";
 
@@ -14,6 +15,16 @@ export function ClientCommentForm({ shareId }: { shareId: string }) {
     ok: false,
     message: "",
   });
+  const toast = useToast();
+  useEffect(() => {
+    if (!state.message) return;
+    if (state.ok) {
+      toast.success(state.message);
+    } else {
+      toast.error(state.message);
+    }
+  }, [state, toast]);
+
   return (
     <form action={formAction} className="mt-3 flex flex-col gap-2">
       <input type="hidden" name="shareId" value={shareId} />
@@ -30,11 +41,6 @@ export function ClientCommentForm({ shareId }: { shareId: string }) {
         <Button type="submit" size="sm" loading={pending}>
           Kirim komentar
         </Button>
-        {state.message ? (
-          <span role={state.ok ? "status" : "alert"} className="text-xs">
-            {state.message}
-          </span>
-        ) : null}
       </div>
       <p className="text-xs text-[var(--mt-text-muted)]">
         Komentar Anda dibaca tim, tetapi tidak mengubah keputusan approval — keputusan dibuat

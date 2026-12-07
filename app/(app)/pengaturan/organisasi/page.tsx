@@ -4,6 +4,8 @@ import { AppShell } from "@/components/layout/AppShell";
 import OrganisasiClient from "@/app/(app)/pengaturan/organisasi/OrganisasiClient";
 import { listMyWorkspaces } from "@/features/tenancy/actions";
 
+export const metadata = { title: "Organisasi" };
+
 export default async function PengaturanOrganisasiPage() {
   const user = await getCurrentUser();
   const workspaces = await listMyWorkspaces();

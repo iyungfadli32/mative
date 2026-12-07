@@ -9,6 +9,8 @@ import type { WorkspaceRole } from "@/lib/permissions";
 import { PLATFORM_LABELS } from "@/features/planning/constants";
 import { ChannelForm } from "./ChannelForm";
 
+export const metadata = { title: "Channel" };
+
 /** Channel — registry metadata SAJA (P2-05). Tanpa OAuth/token/klaim terhubung. */
 export default async function ChannelPage({
   searchParams,

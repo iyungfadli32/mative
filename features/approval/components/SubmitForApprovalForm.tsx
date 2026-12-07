@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
+import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
 import { submitForApprovalAction } from "@/features/approval/actions";
 
@@ -28,6 +29,16 @@ export function SubmitForApprovalForm({
     ok: false,
     message: "",
   });
+  const toast = useToast();
+  useEffect(() => {
+    if (!state.message) return;
+    if (state.ok) {
+      toast.success(state.message);
+    } else {
+      toast.error(state.message);
+    }
+  }, [state, toast]);
+
   return (
     <form action={formAction} className="flex flex-col gap-2">
       <input type="hidden" name="workspaceId" value={workspaceId} />
@@ -36,11 +47,6 @@ export function SubmitForApprovalForm({
       <Button type="submit" size="sm" loading={pending}>
         Ajukan v{versionNumber} untuk approval
       </Button>
-      {state.message ? (
-        <span role={state.ok ? "status" : "alert"} className="text-xs">
-          {state.message}
-        </span>
-      ) : null}
     </form>
   );
 }

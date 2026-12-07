@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { StatusMessage } from "@/components/ui/Toast";
 import Link from "next/link";
 import { signUpAction } from "@/features/identity/auth";
 import { Input } from "@/components/ui/Input";
@@ -55,11 +56,7 @@ export default function DaftarPage() {
           autoComplete="new-password"
           required
         />
-        {state.message ? (
-          <p role={state.ok ? "status" : "alert"} className="text-sm text-[var(--mt-teal-700)]">
-            {state.message}
-          </p>
-        ) : null}
+        {state.message ? <StatusMessage ok={state.ok}>{state.message}</StatusMessage> : null}
         <Button type="submit" loading={pending} disabled={!envStatus.supabaseConfigured}>
           Buat akun
         </Button>

@@ -5,6 +5,8 @@ import { EmptyState } from "@/components/ui/States";
 import { searchPlanning, type SearchHit } from "@/features/planning/queries";
 import { PLANNING_TABLES_UNAVAILABLE_ID } from "@/features/planning/context";
 
+export const metadata = { title: "Pencarian" };
+
 /**
  * Pencarian global (P2-13). Ter-scope tenant: semua sumber dibatasi
  * workspace aktif. Filter tercermin di URL (?q=...&workspace=...).
