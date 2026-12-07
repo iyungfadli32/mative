@@ -9,6 +9,7 @@ import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { ANALYTICS_DATA_STATUS_LABELS } from "@/features/analytics/constants";
 import { defaultDateRange, formatMetricValue } from "@/features/analytics/metrics";
 import { getDashboardSummary } from "@/features/analytics/queries";
+import { formatInTimezone, timezoneLabel } from "@/lib/time";
 
 export async function DashboardAnalyticsSummary({
   workspaceId,
@@ -23,6 +24,7 @@ export async function DashboardAnalyticsSummary({
   const res = await getDashboardSummary(supabase, workspaceId, {
     from: range.start,
     to: range.end,
+    timezone,
   });
   if (!res.ok) return null;
   const s = res.data;
@@ -33,23 +35,20 @@ export async function DashboardAnalyticsSummary({
       <h2 className="font-semibold">Analitik (30 hari terakhir)</h2>
       {s.status === "not_connected" ? (
         <p className="mt-2 text-sm text-[var(--mt-text-muted)]">
-          Belum terhubung — belum ada data analytics. Impor CSV pertama untuk melihat angka
-          di sini.
+          Belum terhubung — belum ada data analytics. Impor CSV pertama untuk melihat angka di sini.
         </p>
       ) : (
         <p className="mt-2 text-sm">
           Reach <strong>{reach ? formatMetricValue(reach.value, "akun") : "0"}</strong> ·{" "}
           Engagements{" "}
-          <strong>{engagements ? formatMetricValue(engagements.value, "interaksi") : "0"}</strong>{" "}
-          · Engagement rate{" "}
+          <strong>{engagements ? formatMetricValue(engagements.value, "interaksi") : "0"}</strong> ·
+          Engagement rate{" "}
           <strong>
-            {s.engagementRate != null
-              ? `${formatMetricValue(s.engagementRate, "persen")} %`
-              : "—"}
+            {s.engagementRate != null ? `${formatMetricValue(s.engagementRate, "persen")} %` : "—"}
           </strong>{" "}
           · Status: {ANALYTICS_DATA_STATUS_LABELS[s.status]}
           {s.lastRetrievedAt
-            ? ` · Terakhir diperbarui ${new Date(s.lastRetrievedAt).toLocaleDateString("id-ID")}`
+            ? ` · Terakhir diperbarui ${formatInTimezone(s.lastRetrievedAt, timezone)} ${timezoneLabel(timezone)}`
             : ""}
           {s.partialPeriodRows > 0
             ? ` · Catatan: ${s.partialPeriodRows} baris periode impor hanya sebagian masuk 30 hari terakhir sehingga tidak dihitung dalam total di atas.`

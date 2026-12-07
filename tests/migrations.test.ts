@@ -22,7 +22,7 @@ function migrationFiles(): Array<{ name: string; sql: string }> {
 }
 
 describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
-  it("memiliki 43 migrasi berversi berurutan 0001—0043", () => {
+  it("memiliki 44 migrasi berversi berurutan 0001—0044", () => {
     const files = migrationFiles();
     expect(files.map((f) => f.name)).toEqual([
       "0001_profiles.sql",
@@ -68,6 +68,7 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       "0041_batch_s6_fixes.sql",
       "0042_batch_s6_fix_confirm_version.sql",
       "0043_batch_s6_fix_cancel_reapproval.sql",
+      "0044_batch_s7_invitation_pending_unique.sql",
     ]);
   });
 
@@ -133,6 +134,11 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
         expect(sql, `${name} harus berisi fungsi RPC`).toMatch(/create or replace function/i);
         continue;
       }
+      // 0044 hanya mengganti constraint unik dengan indeks unik parsial
+      // (tanpa tabel/fungsi/policy baru; RLS dan policy tabel tidak berubah).
+      if (name === "0044_batch_s7_invitation_pending_unique.sql") {
+        continue;
+      }
       if (!/create table/i.test(sql)) {
         expect(sql, `${name} harus menulis ulang policy`).toMatch(/create policy/i);
         continue;
@@ -151,12 +157,14 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       // 0019 hanya menulis ulang satu policy yang SUDAH ada (tanpa
       // objek baru, tanpa grant baru) — tidak ada yang perlu di-revoke.
       // 0023 sama: hanya menulis ulang policy SELECT ai_generations
+      // 0044 hanya mengganti constraint unik dengan indeks unik parsial (tanpa objek/grant baru).
       // (0022) tanpa objek/grant baru.
       if (
         name === "0015_notification_scope_placement.sql" ||
         name === "0019_brands_insert_scope_fix.sql" ||
         name === "0023_ai_generations_select_policy_fix.sql" ||
-        name === "0039_batch_s4_version_lock.sql"
+        name === "0039_batch_s4_version_lock.sql" ||
+        name === "0044_batch_s7_invitation_pending_unique.sql"
       )
         continue;
       expect(sql, `${name} harus revoke grant default`).toMatch(/revoke all on/i);

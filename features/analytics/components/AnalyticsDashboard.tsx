@@ -9,6 +9,7 @@ import Link from "next/link";
 import { ANALYTICS_DATA_STATUS_LABELS, METRIC_LABEL_BY_KEY } from "../constants";
 import { formatMetricValue } from "../metrics";
 import type { DashboardSummary } from "../types";
+import { formatInTimezone, timezoneLabel } from "@/lib/time";
 
 function StatCard({
   label,
@@ -41,19 +42,18 @@ export function AnalyticsDashboard({
   summary,
   workspaceId,
   canImport,
+  timezone,
 }: {
   summary: DashboardSummary;
   workspaceId: string;
   canImport: boolean;
+  timezone: string;
 }) {
   const totals = summary.totals;
   const reach = totals.find((t) => t.metric_key === "reach");
   const engagements = totals.find((t) => t.metric_key === "engagements");
   const followers = totals.find((t) => t.metric_key === "followers_net_change");
-  const maxCount = Math.max(
-    0,
-    ...totals.filter((t) => t.unit !== "persen").map((t) => t.value),
-  );
+  const maxCount = Math.max(0, ...totals.filter((t) => t.unit !== "persen").map((t) => t.value));
   return (
     <div className="flex flex-col gap-6">
       <section aria-label="Status data">
@@ -68,7 +68,7 @@ export function AnalyticsDashboard({
             {" · "}
             {summary.snapshotCount} snapshot
             {summary.lastRetrievedAt
-              ? ` · Terakhir diperbarui ${new Date(summary.lastRetrievedAt).toLocaleString("id-ID")}`
+              ? ` · Terakhir diperbarui ${formatInTimezone(summary.lastRetrievedAt, timezone)} ${timezoneLabel(timezone)}`
               : ""}
             {summary.lastSourceReference ? ` · Sumber: ${summary.lastSourceReference}` : ""}
           </p>
@@ -80,13 +80,12 @@ export function AnalyticsDashboard({
                 : `Lengkap: ${summary.placementCoverage.withMetrics} dari ${summary.placementCoverage.total} placement punya metrik di periode ini.`}
           </p>
           <p className="mt-2">
-            Total di atas hanya menjumlah periode impor yang sepenuhnya berada
-            dalam rentang yang dipilih
+            Total di atas hanya menjumlah periode impor yang sepenuhnya berada dalam rentang yang
+            dipilih
             {summary.partialPeriodRows > 0
               ? ` — ${summary.partialPeriodRows} baris periode impor hanya sebagian masuk rentang ini sehingga tidak dihitung.`
               : "."}{" "}
-            Semua angka dari impor manual/CSV berlabel — tanpa periode
-            pembanding di Phase 7.
+            Semua angka dari impor manual/CSV berlabel — tanpa periode pembanding di Phase 7.
           </p>
         </div>
       </section>
@@ -116,10 +115,7 @@ export function AnalyticsDashboard({
         </section>
       ) : (
         <>
-          <section
-            aria-label="KPI analytics"
-            className="grid grid-cols-2 gap-3 lg:grid-cols-5"
-          >
+          <section aria-label="KPI analytics" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
             <StatCard
               label="Reach"
               display={reach ? formatMetricValue(reach.value, "akun") : "0"}
@@ -133,13 +129,13 @@ export function AnalyticsDashboard({
               icon="💬"
             />
             <StatCard
-              label="Engagement rate"
+              label="Engagement rate (gabungan lintas sumber)"
               display={
                 summary.engagementRate != null
                   ? `${formatMetricValue(summary.engagementRate, "persen")} %`
                   : "—"
               }
-              hint="dihitung: engagements/reach"
+              hint="dihitung: engagements/reach — semua sumber & periode dalam rentang"
               icon="📈"
             />
             <StatCard
@@ -160,11 +156,52 @@ export function AnalyticsDashboard({
             />
           </section>
 
+          {summary.engagementRateBySource.length > 0 && (
+            <section aria-label="Engagement rate per sumber">
+              <h2 className="text-lg font-semibold">Engagement rate per sumber</h2>
+              <p className="mt-1 text-sm text-[var(--mt-text-muted)]">
+                Rate dihitung per sumber (engagements / reach dari periode dan sumber yang sama).
+                Angka &ldquo;Engagement rate&rdquo; di atas adalah gabungan lintas sumber.
+              </p>
+              <div className="mt-3 overflow-x-auto rounded-2xl border border-[var(--mt-border)] bg-[var(--mt-surface)]">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-[var(--mt-border)] text-left">
+                      <th className="px-4 py-2">Sumber</th>
+                      <th className="px-4 py-2 text-right">Reach</th>
+                      <th className="px-4 py-2 text-right">Engagements</th>
+                      <th className="px-4 py-2 text-right">Rate</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {summary.engagementRateBySource.map((r) => (
+                      <tr
+                        key={r.source}
+                        className="border-b border-[var(--mt-border)] last:border-0"
+                      >
+                        <td className="px-4 py-2 font-medium">{r.source}</td>
+                        <td className="px-4 py-2 text-right tabular-nums">
+                          {formatMetricValue(r.reach, "akun")}
+                        </td>
+                        <td className="px-4 py-2 text-right tabular-nums">
+                          {formatMetricValue(r.engagements, "interaksi")}
+                        </td>
+                        <td className="px-4 py-2 text-right tabular-nums">
+                          {r.rate != null ? `${formatMetricValue(r.rate, "persen")} %` : "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
           <section aria-label="Total per metrik">
             <h2 className="text-lg font-semibold">Total per metrik</h2>
             <p className="mt-1 text-sm text-[var(--mt-text-muted)]">
-              Jumlah dari snapshot terbaru per subject (impor ulang menimpa nilai lama).
-              Engagement rate dan kepatuhan jadwal dihitung, bukan diimpor.
+              Jumlah dari snapshot terbaru per subject (impor ulang menimpa nilai lama). Engagement
+              rate dan kepatuhan jadwal dihitung, bukan diimpor.
             </p>
             <div className="mt-3 overflow-x-auto rounded-2xl border border-[var(--mt-border)] bg-[var(--mt-surface)]">
               <table className="w-full text-sm">
@@ -185,7 +222,10 @@ export function AnalyticsDashboard({
                           ? (t.value / maxCount) * 100
                           : 0;
                     return (
-                      <tr key={t.metric_key} className="border-b border-[var(--mt-border)] last:border-0">
+                      <tr
+                        key={t.metric_key}
+                        className="border-b border-[var(--mt-border)] last:border-0"
+                      >
                         <td className="px-4 py-2 font-medium">
                           {METRIC_LABEL_BY_KEY[t.metric_key as keyof typeof METRIC_LABEL_BY_KEY] ??
                             t.metric_key}
@@ -233,7 +273,10 @@ export function AnalyticsDashboard({
                   </thead>
                   <tbody>
                     {summary.byBrand.map((b) => (
-                      <tr key={b.brandId} className="border-b border-[var(--mt-border)] last:border-0">
+                      <tr
+                        key={b.brandId}
+                        className="border-b border-[var(--mt-border)] last:border-0"
+                      >
                         <td className="px-4 py-2 font-medium">{b.brandName}</td>
                         <td className="px-4 py-2 text-right tabular-nums">
                           {formatMetricValue(b.reach, "akun")}
@@ -250,6 +293,10 @@ export function AnalyticsDashboard({
                     ))}
                   </tbody>
                 </table>
+                <p className="mt-2 px-4 pb-3 text-xs text-[var(--mt-text-muted)]">
+                  Engagement rate per brand adalah gabungan lintas sumber; rincian per sumber ada di
+                  atas.
+                </p>
               </div>
             )}
           </section>

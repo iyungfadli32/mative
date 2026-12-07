@@ -8,6 +8,7 @@ import {
 } from "@/features/analytics/constants";
 import { parseAnalyticsParams } from "@/features/analytics/params";
 import {
+  getChannelAggregates,
   getContentPerformance,
   getDashboardSummary,
   getPublishingVolume,
@@ -72,19 +73,28 @@ async function LaporanContent({
     );
   }
   const { from, to, brandId } = parseAnalyticsParams(searchParams, timezone);
-  const range = { from, to, brandId };
-  const [summaryRes, campaignRes, contentRes, snapshotsRes, volumeRes, brandsRes, namesRes] =
-    await Promise.all([
-      getDashboardSummary(supabase, workspaceId, range),
-      listCampaignMetrics(supabase, workspaceId, range),
-      getContentPerformance(supabase, workspaceId, range),
-      listSnapshots(supabase, workspaceId, range),
-      getPublishingVolume(supabase, workspaceId, range),
-      listBrandsForWorkspace(supabase, workspaceId),
-      listCampaignNames(supabase, workspaceId),
-    ]);
+  const range = { from, to, brandId, timezone };
+  const [
+    summaryRes,
+    campaignRes,
+    contentRes,
+    channelRes,
+    snapshotsRes,
+    volumeRes,
+    brandsRes,
+    namesRes,
+  ] = await Promise.all([
+    getDashboardSummary(supabase, workspaceId, range),
+    listCampaignMetrics(supabase, workspaceId, range),
+    getContentPerformance(supabase, workspaceId, range),
+    getChannelAggregates(supabase, workspaceId, range),
+    listSnapshots(supabase, workspaceId, range),
+    getPublishingVolume(supabase, workspaceId, range),
+    listBrandsForWorkspace(supabase, workspaceId),
+    listCampaignNames(supabase, workspaceId),
+  ]);
   const queryError =
-    [summaryRes, campaignRes, contentRes, snapshotsRes, volumeRes, brandsRes, namesRes]
+    [summaryRes, campaignRes, contentRes, channelRes, snapshotsRes, volumeRes, brandsRes, namesRes]
       .map((result) => (!result.ok ? result.error : null))
       .find((error) => error) ?? null;
   if (queryError) return <QueryErrorBanner />;
@@ -93,6 +103,7 @@ async function LaporanContent({
     !summaryRes.ok ||
     !campaignRes.ok ||
     !contentRes.ok ||
+    !channelRes.ok ||
     !snapshotsRes.ok ||
     !volumeRes.ok ||
     !brandsRes.ok ||
@@ -168,7 +179,10 @@ async function LaporanContent({
         summary={summaryRes.data}
         campaignMetrics={campaignRes.data}
         campaignNames={namesRes.data}
-        contentRows={contentRes.data}
+        contentRows={contentRes.data.rows}
+        channelRows={channelRes.data}
+        totalSubjects={contentRes.data.totalSubjects}
+        timezone={timezone}
         snapshots={snapshotsRes.data}
         publishingVolume={volumeRes.data}
       />

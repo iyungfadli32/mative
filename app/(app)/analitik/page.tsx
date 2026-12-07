@@ -65,7 +65,7 @@ async function AnalitikContent({
     );
   }
   const { from, to } = parseAnalyticsParams(searchParams, timezone);
-  const res = await getDashboardSummary(supabase, workspaceId, { from, to });
+  const res = await getDashboardSummary(supabase, workspaceId, { from, to, timezone });
   if (!res.ok) {
     return (
       <div
@@ -115,6 +115,7 @@ async function AnalitikContent({
         summary={res.data}
         workspaceId={workspaceId}
         canImport={can(role, "import_analytics")}
+        timezone={timezone}
       />
     </div>
   );

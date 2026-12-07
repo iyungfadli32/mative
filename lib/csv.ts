@@ -17,6 +17,10 @@ export function parseCsv(text: string): {
   rows: string[][];
   rowNumbers: number[];
 } {
+  // CSV UTF-8 ber-BOM (ekspor Excel "CSV UTF-8") diawali U+FEFF; buang
+  // agar header pertama (mis. "date") tidak terbaca sebagai "\uFEFFdate"
+  // dan impor tidak gagal dengan pesan "kolom hilang" yang menyesatkan (F-9).
+  const source = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -37,11 +41,11 @@ export function parseCsv(text: string): {
     row = [];
   };
 
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i];
     if (inQuotes) {
       if (ch === '"') {
-        if (text[i + 1] === '"') {
+        if (source[i + 1] === '"') {
           field += '"';
           i++;
         } else {
@@ -68,7 +72,7 @@ export function parseCsv(text: string): {
       continue;
     }
     if (ch === "\r") {
-      if (text[i + 1] === "\n") i++;
+      if (source[i + 1] === "\n") i++;
       pushRow();
       lineNumber++;
       continue;

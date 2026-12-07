@@ -119,6 +119,15 @@ export type DashboardSummary = {
   placementCoverage: { withMetrics: number; total: number };
   /** Jumlah baris metrik (latest-wins) yang periodenya hanya sebagian masuk rentang sehingga TIDAK dihitung di KPI (F-1, Batch 6). */
   partialPeriodRows: number;
+  /** Sumber per metrik (F-10): referensi snapshot mentah penyumbang total tiap metric_key. */
+  sourcesByMetricKey: Record<string, string[]>;
+  /** Engagement rate per sumber (F-11): rate dihitung per sumber, bukan dicampur lintas sumber. */
+  engagementRateBySource: Array<{
+    source: string;
+    reach: number;
+    engagements: number;
+    rate: number | null;
+  }>;
 };
 
 /** Satu baris laporan performa konten. */
@@ -136,6 +145,22 @@ export type ContentPerformanceRow = {
   sourceReference: string | null;
 };
 
+/** Hasil getContentPerformance: 50 konten teratas + jumlah total subject bermetrik (F-7/F-8). */
+export type ContentPerformanceResult = {
+  rows: ContentPerformanceRow[];
+  totalSubjects: number;
+};
+
+/** Satu baris agregat per channel dari SEMUA subject bermetrik (F-8). */
+export type ChannelAggregateRow = {
+  channelPlatform: string | null;
+  channelAccount: string | null;
+  reach: number;
+  engagements: number;
+  engagementRate: number | null;
+  subjectCount: number;
+};
+
 /** Hasil aksi impor (server action + API). */
 export type AnalyticsActionResult = {
   ok: boolean;
@@ -143,6 +168,8 @@ export type AnalyticsActionResult = {
   snapshotId?: string;
   inserted?: number;
   campaigns?: number;
+  /** Peringatan non-blokir saat impor (F-12), mis. engagements tidak sama dengan jumlah komponennya. */
+  warnings?: string[];
   /** Kode RPC 0021 (FORBIDDEN, INVALID_METRIC, …) — dipakai pemetaan status HTTP API. */
   code?: string;
 };

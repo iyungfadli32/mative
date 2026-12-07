@@ -25,6 +25,66 @@ export function formatInTimezone(
   }).format(d);
 }
 
+/**
+ * Selisih zona (ms) antara waktu lokal di `timeZone` dan UTC pada momen
+ * `utcMs` — dihitung lewat Intl agar benar di sekitar DST.
+ */
+function timezoneOffsetMs(timeZone: string, utcMs: number): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(new Date(utcMs));
+  const get = (type: string) => Number(parts.find((part) => part.type === type)?.value ?? 0);
+  const asUtc = Date.UTC(
+    get("year"),
+    get("month") - 1,
+    get("day"),
+    get("hour"),
+    get("minute"),
+    get("second"),
+  );
+  return asUtc - utcMs;
+}
+
+/**
+ * Awal hari lokal (00:00 di `timezone`) untuk tanggal "YYYY-MM-DD",
+ * dikembalikan sebagai ISO UTC. Dipakai untuk batas rentang kepatuhan dan
+ * volume agar job yang dijadwalkan 21 Nov 00:30 WIB tidak jatuh ke
+ * 20 Nov menurut UTC (F-14).
+ */
+export function localDayStartUtc(date: string, timezone: string = DEFAULT_TIMEZONE): string {
+  const [y, m, d] = date.split("-").map(Number);
+  if (!y || !m || !d) return `${date}T00:00:00.000Z`;
+  const guess = Date.UTC(y, m - 1, d);
+  // Dua iterasi agar offset yang dipakai adalah offset pada hari itu juga
+  // (zona ber-DST bisa bergeser di tengah hari).
+  const first = guess - timezoneOffsetMs(timezone, guess);
+  const second = guess - timezoneOffsetMs(timezone, first);
+  return new Date(second).toISOString();
+}
+
+/**
+ * Rentang tanggal lokal [from, to] (inklusif) sebagai batas UTC
+ * [awal hari `from`, awal hari setelah `to`) dalam `timezone`.
+ */
+export function localDateRangeToUtc(
+  from: string,
+  to: string,
+  timezone: string = DEFAULT_TIMEZONE,
+): { fromUtc: string; toUtc: string } {
+  const fromUtc = localDayStartUtc(from, timezone);
+  const [y, m, d] = to.split("-").map(Number);
+  const nextDay = new Date(Date.UTC(y, m - 1, d) + 24 * 60 * 60 * 1000);
+  const toDate = `${nextDay.getUTCFullYear()}-${String(nextDay.getUTCMonth() + 1).padStart(2, "0")}-${String(nextDay.getUTCDate()).padStart(2, "0")}`;
+  return { fromUtc, toUtc: localDayStartUtc(toDate, timezone) };
+}
+
 /** Format tanggal saja (untuk kalender/agenda). */
 export function formatDateOnly(
   isoUtc: string,

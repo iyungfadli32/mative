@@ -7,9 +7,11 @@
 import Link from "next/link";
 import { ANALYTICS_REPORTS, METRIC_LABEL_BY_KEY } from "../constants";
 import { computeEngagementRate, formatMetricValue } from "../metrics";
+import { formatInTimezone, timezoneLabel } from "@/lib/time";
 import type {
   AnalyticsSnapshot,
   CampaignMetric,
+  ChannelAggregateRow,
   ContentPerformanceRow,
   DashboardSummary,
 } from "../types";
@@ -63,13 +65,7 @@ function ReportShell({
   );
 }
 
-function Table({
-  headers,
-  rows,
-}: {
-  headers: string[];
-  rows: React.ReactNode[];
-}) {
+function Table({ headers, rows }: { headers: string[]; rows: React.ReactNode[] }) {
   return (
     <div className="overflow-x-auto rounded-2xl border border-[var(--mt-border)] bg-[var(--mt-surface)]">
       <table className="w-full text-sm">
@@ -109,6 +105,9 @@ export function AnalyticsReports({
   campaignMetrics,
   campaignNames,
   contentRows,
+  channelRows,
+  totalSubjects,
+  timezone,
   snapshots,
   publishingVolume,
 }: {
@@ -120,6 +119,9 @@ export function AnalyticsReports({
   campaignMetrics: CampaignMetric[];
   campaignNames: Array<{ id: string; name: string }>;
   contentRows: ContentPerformanceRow[];
+  channelRows: ChannelAggregateRow[];
+  totalSubjects: number;
+  timezone: string;
   snapshots: AnalyticsSnapshot[];
   publishingVolume: { total: number; byStatus: Record<string, number> };
 }) {
@@ -133,15 +135,6 @@ export function AnalyticsReports({
     const list = byCampaign.get(m.campaign_id) ?? [];
     list.push(m);
     byCampaign.set(m.campaign_id, list);
-  }
-
-  const byChannel = new Map<string, { reach: number; engagements: number }>();
-  for (const r of contentRows) {
-    const key = `${r.channelPlatform ?? "(tanpa channel)"} / ${r.channelAccount ?? "-"}`;
-    const cur = byChannel.get(key) ?? { reach: 0, engagements: 0 };
-    cur.reach += r.reach;
-    cur.engagements += r.engagements;
-    byChannel.set(key, cur);
   }
 
   return (
@@ -193,7 +186,7 @@ export function AnalyticsReports({
                   <span key="p" className="font-medium">
                     {s.period_start} s.d. {s.period_end}
                   </span>,
-                  new Date(s.retrieved_at).toLocaleString("id-ID"),
+                  `${formatInTimezone(s.retrieved_at, timezone)} ${timezoneLabel(timezone)}`,
                   s.raw_payload_reference ?? "—",
                 ]}
               />
@@ -230,25 +223,32 @@ export function AnalyticsReports({
             ))}
           />
         )}
-        <h3 className="mt-2 font-medium">Per channel (dari performa konten)</h3>
-        {byChannel.size === 0 ? (
+        <p className="mt-1 text-sm text-[var(--mt-text-muted)]">
+          Engagement rate per brand adalah gabungan lintas sumber.
+        </p>
+        <h3 className="mt-2 font-medium">Per channel (dari semua konten bermetrik)</h3>
+        <p className="mt-1 text-sm text-[var(--mt-text-muted)]">
+          Agregat per channel dihitung dari semua konten bermetrik, bukan hanya 50 teratas.
+          Engagement rate per channel adalah gabungan lintas sumber.
+        </p>
+        {channelRows.length === 0 ? (
           <p className="text-sm text-[var(--mt-text-muted)]">Belum ada metrik per channel.</p>
         ) : (
           <Table
-            headers={["Channel", "Reach", "Engagements", "Engagement rate"]}
-            rows={[...byChannel.entries()].map(([channel, v]) => (
+            headers={["Channel", "Reach", "Engagements", "Engagement rate", "Konten"]}
+            rows={channelRows.map((v) => (
               <Row
-                key={channel}
+                key={`${v.channelPlatform ?? "(tanpa channel)"} / ${v.channelAccount ?? "-"}`}
                 cells={[
                   <span key="c" className="font-medium">
-                    {channel}
+                    {`${v.channelPlatform ?? "(tanpa channel)"} / ${v.channelAccount ?? "-"}`}
                   </span>,
                   formatMetricValue(v.reach, "akun"),
                   formatMetricValue(v.engagements, "interaksi"),
-                  (() => {
-                    const rate = computeEngagementRate(v.engagements, v.reach);
-                    return rate != null ? `${formatMetricValue(rate, "persen")} %` : "—";
-                  })(),
+                  v.engagementRate != null
+                    ? `${formatMetricValue(v.engagementRate, "persen")} %`
+                    : "—",
+                  String(v.subjectCount),
                 ]}
               />
             ))}
@@ -264,8 +264,8 @@ export function AnalyticsReports({
       >
         {byCampaign.size === 0 ? (
           <p className="text-sm text-[var(--mt-text-muted)]">
-            Belum ada agregat campaign — agregat dihitung ulang tiap impor dari metrik konten
-            yang terhubung ke campaign.
+            Belum ada agregat campaign — agregat dihitung ulang tiap impor dari metrik konten yang
+            terhubung ke campaign.
           </p>
         ) : (
           [...byCampaign.entries()].map(([campaignId, metrics]) => {
@@ -285,7 +285,9 @@ export function AnalyticsReports({
               <div key={campaignId} className="flex flex-col gap-2">
                 <h3 className="font-medium">
                   {campaignName.get(campaignId) ?? campaignId}
-                  {rate != null ? ` — engagement rate ${formatMetricValue(rate, "persen")} %` : ""}
+                  {rate != null
+                    ? ` — engagement rate ${formatMetricValue(rate, "persen")} % (gabungan lintas sumber)`
+                    : ""}
                 </h3>
                 <Table
                   headers={["Metrik", "Nilai", "Satuan", "Periode"]}
@@ -316,11 +318,24 @@ export function AnalyticsReports({
         description={report("content").description}
         href={href("content")}
       >
+        {totalSubjects > 50 && (
+          <p className="mb-2 text-sm text-[var(--mt-text-muted)]">
+            Menampilkan 50 konten teratas dari {totalSubjects} konten bermetrik di periode ini.
+          </p>
+        )}
         {contentRows.length === 0 ? (
           <p className="text-sm text-[var(--mt-text-muted)]">Belum ada performa konten.</p>
         ) : (
           <Table
-            headers={["Konten / placement", "Brand", "Channel", "Reach", "Impressions", "Engagements", "Eng. rate"]}
+            headers={[
+              "Konten / placement",
+              "Brand",
+              "Channel",
+              "Reach",
+              "Impressions",
+              "Engagements",
+              "Eng. rate",
+            ]}
             rows={contentRows.map((r) => (
               <Row
                 key={`${r.subjectType}|${r.subjectId}`}
@@ -357,8 +372,8 @@ export function AnalyticsReports({
               : "—"}
           </strong>{" "}
           ({summary.publishingAdherence.publishedOnSchedule} dari{" "}
-          {summary.publishingAdherence.plannedEligible} job tepat jadwal, toleransi ±15 menit
-          dari scheduled_at).
+          {summary.publishingAdherence.plannedEligible} job tepat jadwal, toleransi ±15 menit dari
+          scheduled_at).
         </p>
         {publishingVolume.total === 0 ? (
           <p className="text-sm text-[var(--mt-text-muted)]">
@@ -372,7 +387,12 @@ export function AnalyticsReports({
               .map(([status, count]) => (
                 <Row
                   key={status}
-                  cells={[<span key="s" className="font-medium">{status}</span>, String(count)]}
+                  cells={[
+                    <span key="s" className="font-medium">
+                      {status}
+                    </span>,
+                    String(count),
+                  ]}
                 />
               ))}
           />

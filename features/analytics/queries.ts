@@ -22,7 +22,9 @@ import {
 import type {
   AnalyticsSnapshot,
   CampaignMetric,
+  ChannelAggregateRow,
   ContentMetric,
+  ContentPerformanceResult,
   ContentPerformanceRow,
   DashboardSummary,
   IntegrationEvent,
@@ -32,6 +34,49 @@ import type {
 export { ANALYTICS_TABLES_UNAVAILABLE_ID };
 
 import { wrapQueryOutcome as wrap, type QueryOutcome } from "@/lib/query";
+import { DEFAULT_TIMEZONE, localDateRangeToUtc } from "@/lib/time";
+/**
+ * F-7: halaman ambil data analitik. Dulu tiap daftar memakai `.limit(1000)`
+ * (snapshot `.limit(100)`, job `.limit(500)`) sehingga workspace dengan data
+ * lebih banyak mendapat KPI yang terpotong DIAM-DIAM. Sekarang daftar diambil
+ * lewat paginasi `.range()` sampai habis — tanpa cap diam-diam. Urutan
+ * query HARUS stabil (tambahkan `id` sebagai kunci sekunder) agar baris
+ * tidak terlewat atau duplikat antar-halaman.
+ */
+const ANALYTICS_PAGE_SIZE = 1000;
+
+async function fetchAllPages<T>(
+  buildPage: (
+    from: number,
+    to: number,
+  ) => Promise<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  let from = 0;
+  for (;;) {
+    const { data, error } = await buildPage(from, from + ANALYTICS_PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
+    const page = data ?? [];
+    rows.push(...page);
+    if (page.length < ANALYTICS_PAGE_SIZE) return rows;
+    from += ANALYTICS_PAGE_SIZE;
+  }
+}
+
+/**
+ * F-7/F-8: ambil baris `.in("id", ids)` dalam potongan 200 agar URL
+ * PostgREST tidak melebihi batas saat daftar id berjumlah ribuan.
+ */
+async function fetchInBatches<T>(
+  ids: string[],
+  fetchChunk: (chunk: string[]) => Promise<T[]>,
+): Promise<T[]> {
+  const out: T[] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    out.push(...(await fetchChunk(ids.slice(i, i + 200))));
+  }
+  return out;
+}
 
 const SNAPSHOT_COLUMNS =
   // Kolom WAJIB sama dengan migrasi 0021: analytics_snapshots punya
@@ -73,18 +118,24 @@ export async function listSnapshots(
   range: { from: string; to: string; brandId?: string | null },
 ): Promise<QueryOutcome<AnalyticsSnapshot[]>> {
   return wrap(async () => {
-    let q = supabase
-      .from("analytics_snapshots")
-      .select(SNAPSHOT_COLUMNS)
-      .eq("workspace_id", workspaceId)
-      .lte("period_start", range.to)
-      .gte("period_end", range.from)
-      .order("retrieved_at", { ascending: false })
-      .limit(100);
-    if (range.brandId) q = q.eq("brand_id", range.brandId);
-    const { data, error } = await q;
-    if (error) throw error;
-    return (data ?? []) as AnalyticsSnapshot[];
+    // F-7: tanpa cap 100 — semua snapshot dalam rentang dipakai.
+    return fetchAllPages<AnalyticsSnapshot>(async (from, to) => {
+      let q = supabase
+        .from("analytics_snapshots")
+        .select(SNAPSHOT_COLUMNS)
+        .eq("workspace_id", workspaceId)
+        .lte("period_start", range.to)
+        .gte("period_end", range.from)
+        .order("retrieved_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to);
+      if (range.brandId) q = q.eq("brand_id", range.brandId);
+      const { data, error } = await q;
+      return {
+        data: (data ?? []) as AnalyticsSnapshot[],
+        error: error ? { message: error.message } : null,
+      };
+    });
   });
 }
 
@@ -94,14 +145,20 @@ export async function listAllSnapshots(
   workspaceId: string,
 ): Promise<QueryOutcome<AnalyticsSnapshot[]>> {
   return wrap(async () => {
-    const { data, error } = await supabase
-      .from("analytics_snapshots")
-      .select(SNAPSHOT_COLUMNS)
-      .eq("workspace_id", workspaceId)
-      .order("retrieved_at", { ascending: false })
-      .limit(100);
-    if (error) throw error;
-    return (data ?? []) as AnalyticsSnapshot[];
+    // F-7: tanpa cap 100 — jumlah snapshot & "terakhir diperbarui" memakai semua snapshot.
+    return fetchAllPages<AnalyticsSnapshot>(async (from, to) => {
+      const { data, error } = await supabase
+        .from("analytics_snapshots")
+        .select(SNAPSHOT_COLUMNS)
+        .eq("workspace_id", workspaceId)
+        .order("retrieved_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to);
+      return {
+        data: (data ?? []) as AnalyticsSnapshot[],
+        error: error ? { message: error.message } : null,
+      };
+    });
   });
 }
 
@@ -112,18 +169,24 @@ export async function listContentMetrics(
   range: { from: string; to: string; brandId?: string | null },
 ): Promise<QueryOutcome<ContentMetric[]>> {
   return wrap(async () => {
-    let q = supabase
-      .from("content_metrics")
-      .select(CONTENT_METRIC_COLUMNS)
-      .eq("workspace_id", workspaceId)
-      .lte("period_start", range.to)
-      .gte("period_end", range.from)
-      .order("created_at", { ascending: false })
-      .limit(1000);
-    if (range.brandId) q = q.eq("brand_id", range.brandId);
-    const { data, error } = await q;
-    if (error) throw error;
-    return (data ?? []) as ContentMetric[];
+    // F-7: tanpa cap 1000 — total KPI dihitung dari SEMUA baris metrik.
+    return fetchAllPages<ContentMetric>(async (from, to) => {
+      let q = supabase
+        .from("content_metrics")
+        .select(CONTENT_METRIC_COLUMNS)
+        .eq("workspace_id", workspaceId)
+        .lte("period_start", range.to)
+        .gte("period_end", range.from)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to);
+      if (range.brandId) q = q.eq("brand_id", range.brandId);
+      const { data, error } = await q;
+      return {
+        data: (data ?? []) as ContentMetric[],
+        error: error ? { message: error.message } : null,
+      };
+    });
   });
 }
 
@@ -134,20 +197,26 @@ export async function listCampaignMetrics(
   range: { from: string; to: string; brandId?: string | null },
 ): Promise<QueryOutcome<CampaignMetric[]>> {
   return wrap(async () => {
-    let q = supabase
-      .from("campaign_metrics")
-      .select(CAMPAIGN_METRIC_COLUMNS)
-      .eq("workspace_id", workspaceId)
-      .lte("period_start", range.to)
-      .gte("period_end", range.from)
-      .order("campaign_id", { ascending: true })
-      .order("metric_key", { ascending: true })
-      .order("period_start", { ascending: true })
-      .limit(1000);
-    if (range.brandId) q = q.eq("brand_id", range.brandId);
-    const { data, error } = await q;
-    if (error) throw error;
-    return (data ?? []) as CampaignMetric[];
+    // F-7: tanpa cap 1000 — total campaign dihitung dari SEMUA baris metrik.
+    return fetchAllPages<CampaignMetric>(async (from, to) => {
+      let q = supabase
+        .from("campaign_metrics")
+        .select(CAMPAIGN_METRIC_COLUMNS)
+        .eq("workspace_id", workspaceId)
+        .lte("period_start", range.to)
+        .gte("period_end", range.from)
+        .order("campaign_id", { ascending: true })
+        .order("metric_key", { ascending: true })
+        .order("period_start", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to);
+      if (range.brandId) q = q.eq("brand_id", range.brandId);
+      const { data, error } = await q;
+      return {
+        data: (data ?? []) as CampaignMetric[],
+        error: error ? { message: error.message } : null,
+      };
+    });
   });
 }
 
@@ -163,7 +232,7 @@ export async function listBrandsForWorkspace(
       .eq("workspace_id", workspaceId)
       .order("name", { ascending: true });
     if (error) throw error;
-    return (data ?? []) as Array<{ id: string; name: string }>;
+    return (data ?? []) as unknown as Array<{ id: string; name: string }>;
   });
 }
 
@@ -282,33 +351,58 @@ export async function listImportSubjects(
   });
 }
 
-/** Hari sesudah tanggal YYYY-MM-DD (batas akhir eksklusif rentang). */
-function nextDay(dateOnly: string): string {
-  const d = new Date(`${dateOnly}T00:00:00Z`);
-  return new Date(d.getTime() + 86400000).toISOString().slice(0, 10);
-}
-
 /** Ringkasan dashboard /analitik untuk satu workspace + periode. */
 export async function getDashboardSummary(
   supabase: SupabaseClient,
   workspaceId: string,
-  range: { from: string; to: string; brandId?: string | null },
+  range: { from: string; to: string; brandId?: string | null; timezone?: string },
 ): Promise<QueryOutcome<DashboardSummary>> {
   return wrap(async () => {
     // F-5 (Batch 6): adherence mengikuti filter brand lewat placement brand tersebut.
     const adherencePlacementIds = range.brandId
       ? await listPlacementIdsForBrand(supabase, workspaceId, range.brandId)
       : null;
-    let jobsQuery = supabase
-      .from("publishing_jobs")
-      .select("id, placement_id, scheduled_at, status")
-      .eq("workspace_id", workspaceId)
-      .gte("scheduled_at", `${range.from}T00:00:00Z`)
-      .lt("scheduled_at", `${nextDay(range.to)}T00:00:00Z`)
-      .limit(500);
-    if (adherencePlacementIds !== null && adherencePlacementIds.length > 0) {
-      jobsQuery = jobsQuery.in("placement_id", adherencePlacementIds);
-    }
+    // F-14: batas rentang dihitung dalam zona workspace (bukan UTC).
+    const timezone = range.timezone ?? DEFAULT_TIMEZONE;
+    const { fromUtc, toUtc } = localDateRangeToUtc(range.from, range.to, timezone);
+    // F-7: semua job dalam rentang diambil lewat paginasi (dulu .limit(500)
+    // tanpa urutan — kepatuhan dihitung dari 500 job pertama yang arbitrer).
+    // Filter brand diterapkan di memori agar tidak ada daftar .in() raksasa.
+    const jobsPromise: Promise<{
+      data: Array<{ id: string; placement_id: string; scheduled_at: string; status: string }>;
+      error: { message: string } | null;
+    }> = (async () => {
+      const rows = await fetchAllPages<{
+        id: string;
+        placement_id: string;
+        scheduled_at: string;
+        status: string;
+      }>(async (from, to) => {
+        const { data, error } = await supabase
+          .from("publishing_jobs")
+          .select("id, placement_id, scheduled_at, status")
+          .eq("workspace_id", workspaceId)
+          .gte("scheduled_at", fromUtc)
+          .lt("scheduled_at", toUtc)
+          .order("scheduled_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to);
+        return {
+          data: (data ?? []) as Array<{
+            id: string;
+            placement_id: string;
+            scheduled_at: string;
+            status: string;
+          }>,
+          error: error ? { message: error.message } : null,
+        };
+      });
+      const filtered =
+        adherencePlacementIds !== null && adherencePlacementIds.length > 0
+          ? rows.filter((j) => adherencePlacementIds.includes(j.placement_id))
+          : rows;
+      return { data: filtered, error: null };
+    })();
     const [allSnapshotsRes, metricsRes, brandsRes, placementsCountRes, jobsRes] = await Promise.all(
       [
         listAllSnapshots(supabase, workspaceId),
@@ -318,7 +412,7 @@ export async function getDashboardSummary(
           .from("content_placements")
           .select("id, content_items!inner(workspace_id)", { count: "exact", head: true })
           .eq("content_items.workspace_id", workspaceId),
-        jobsQuery,
+        jobsPromise,
       ],
     );
     if (!allSnapshotsRes.ok) throw new Error("snapshots unavailable");
@@ -346,6 +440,36 @@ export async function getDashboardSummary(
       isPeriodFullyContained(m.period_start, m.period_end, range.from, range.to),
     );
     const partialPeriodRows = latestRows.length - containedRows.length;
+    // F-10: sumber per metrik — referensi snapshot mentah penyumbang total tiap metric_key.
+    const snapshotRefs = new Map(
+      allSnapshots.map((snap) => [snap.id, snap.raw_payload_reference ?? ""]),
+    );
+    const sourcesByMetricKey: Record<string, string[]> = {};
+    for (const m of containedRows) {
+      const ref = snapshotRefs.get(m.snapshot_id) ?? "";
+      if (!ref) continue;
+      const list = sourcesByMetricKey[m.metric_key] ?? [];
+      if (!list.includes(ref)) list.push(ref);
+      sourcesByMetricKey[m.metric_key] = list;
+    }
+    for (const list of Object.values(sourcesByMetricKey)) list.sort();
+    // F-11: engagement rate per sumber — rate TIDAK dicampur lintas sumber.
+    const bySource = new Map<string, { reach: number; engagements: number }>();
+    for (const m of containedRows) {
+      const key = snapshotRefs.get(m.snapshot_id) || "(tanpa sumber)";
+      const cur = bySource.get(key) ?? { reach: 0, engagements: 0 };
+      if (m.metric_key === "reach") cur.reach += Number(m.value);
+      if (m.metric_key === "engagements") cur.engagements += Number(m.value);
+      bySource.set(key, cur);
+    }
+    const engagementRateBySource = [...bySource.entries()]
+      .map(([source, v]) => ({
+        source,
+        reach: v.reach,
+        engagements: v.engagements,
+        rate: computeEngagementRate(v.engagements, v.reach),
+      }))
+      .sort((a, b) => b.reach - a.reach);
     const totals = aggregateLatestWins(
       containedRows.map((m) => ({
         subject_type: m.subject_type,
@@ -391,12 +515,17 @@ export async function getDashboardSummary(
     let posts: Array<{ placement_id: string; published_at: string }> = [];
     const placementIds = [...new Set(jobs.map((j) => j.placement_id))];
     if (placementIds.length > 0) {
-      const postsRes = await supabase
-        .from("published_posts")
-        .select("placement_id, published_at")
-        .in("placement_id", placementIds);
-      if (postsRes.error) throw postsRes.error;
-      posts = (postsRes.data ?? []) as Array<{ placement_id: string; published_at: string }>;
+      posts = await fetchInBatches<{ placement_id: string; published_at: string }>(
+        placementIds,
+        async (chunk) => {
+          const postsRes = await supabase
+            .from("published_posts")
+            .select("placement_id, published_at")
+            .in("placement_id", chunk);
+          if (postsRes.error) throw postsRes.error;
+          return (postsRes.data ?? []) as Array<{ placement_id: string; published_at: string }>;
+        },
+      );
     }
     const publishingAdherence = computePublishingAdherence(jobs, posts);
 
@@ -413,6 +542,8 @@ export async function getDashboardSummary(
       snapshotCount: allSnapshots.length,
       lastRetrievedAt: lastSnapshot?.retrieved_at ?? null,
       lastSourceReference: lastSnapshot?.raw_payload_reference ?? null,
+      sourcesByMetricKey,
+      engagementRateBySource,
       totals,
       engagementRate,
       publishingAdherence,
@@ -435,7 +566,7 @@ export async function listCampaignNames(
       .eq("workspace_id", workspaceId)
       .order("name", { ascending: true });
     if (error) throw error;
-    return (data ?? []) as Array<{ id: string; name: string }>;
+    return (data ?? []) as unknown as Array<{ id: string; name: string }>;
   });
 }
 
@@ -450,30 +581,38 @@ async function listPlacementIdsForBrand(
   workspaceId: string,
   brandId: string,
 ): Promise<string[]> {
-  const itemsRes = await supabase
-    .from("content_items")
-    .select("id")
-    .eq("workspace_id", workspaceId)
-    .eq("brand_id", brandId)
-    .limit(1000);
-  if (itemsRes.error) throw itemsRes.error;
-  const itemIds = (itemsRes.data ?? []).map((row) => row.id);
+  // F-7: tanpa cap 1000 — semua item brand dipakai.
+  const itemIds = await fetchAllPages<string>(async (from, to) => {
+    const { data, error } = await supabase
+      .from("content_items")
+      .select("id")
+      .eq("workspace_id", workspaceId)
+      .eq("brand_id", brandId)
+      .order("id", { ascending: true })
+      .range(from, to);
+    return {
+      data: (data ?? []).map((row) => row.id),
+      error: error ? { message: error.message } : null,
+    };
+  });
   if (itemIds.length === 0) return [];
-    // content_placements tidak punya workspace_id; lingkup workspace sudah
-    // dijamin lewat itemIds (content_items difilter workspace_id + brand_id).
-  const placementsRes = await supabase
-    .from("content_placements")
-    .select("id")
-    .in("content_item_id", itemIds)
-    .limit(1000);
-  if (placementsRes.error) throw placementsRes.error;
-  return (placementsRes.data ?? []).map((row) => row.id);
+  // content_placements tidak punya workspace_id; lingkup workspace sudah
+  // dijamin lewat itemIds (content_items difilter workspace_id + brand_id).
+  // F-7: daftar .in() dipotong per 200 agar URL PostgREST tidak melebihi batas.
+  return fetchInBatches<string>(itemIds, async (chunk) => {
+    const { data, error } = await supabase
+      .from("content_placements")
+      .select("id")
+      .in("content_item_id", chunk);
+    if (error) throw new Error(error.message);
+    return (data ?? []).map((row) => row.id);
+  });
 }
 
 export async function getPublishingVolume(
   supabase: SupabaseClient,
   workspaceId: string,
-  range: { from: string; to: string; brandId?: string | null },
+  range: { from: string; to: string; brandId?: string | null; timezone?: string },
 ): Promise<QueryOutcome<{ total: number; byStatus: Record<string, number> }>> {
   return wrap(async () => {
     // F-5 (Batch 6): volume mengikuti filter brand lewat placement brand tersebut.
@@ -483,18 +622,32 @@ export async function getPublishingVolume(
     if (placementIds !== null && placementIds.length === 0) {
       return { total: 0, byStatus: {} };
     }
-    let q = supabase
-      .from("publishing_jobs")
-      .select("status")
-      .eq("workspace_id", workspaceId)
-      .gte("scheduled_at", `${range.from}T00:00:00Z`)
-      .lt("scheduled_at", `${nextDay(range.to)}T00:00:00Z`)
-      .limit(1000);
-    if (placementIds !== null) {
-      q = q.in("placement_id", placementIds);
-    }
-    const { data, error } = await q;
-    if (error) throw error;
+    // F-14: batas rentang dihitung dalam zona workspace (bukan UTC).
+    // F-7: semua job dalam rentang diambil lewat paginasi (dulu .limit(1000)).
+    // Filter brand diterapkan di memori agar tidak ada daftar .in() raksasa.
+    const timezone = range.timezone ?? DEFAULT_TIMEZONE;
+    const { fromUtc, toUtc } = localDateRangeToUtc(range.from, range.to, timezone);
+    const allJobs = await fetchAllPages<{ placement_id: string; status: string }>(
+      async (from, to) => {
+        const { data, error } = await supabase
+          .from("publishing_jobs")
+          .select("placement_id, status")
+          .eq("workspace_id", workspaceId)
+          .gte("scheduled_at", fromUtc)
+          .lt("scheduled_at", toUtc)
+          .order("scheduled_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to);
+        return {
+          data: (data ?? []) as Array<{ placement_id: string; status: string }>,
+          error: error ? { message: error.message } : null,
+        };
+      },
+    );
+    const data =
+      placementIds !== null
+        ? allJobs.filter((j) => placementIds.includes(j.placement_id))
+        : allJobs;
     const byStatus: Record<string, number> = {};
     for (const j of (data ?? []) as Array<{ status: string }>) {
       byStatus[j.status] = (byStatus[j.status] ?? 0) + 1;
@@ -503,12 +656,53 @@ export async function getPublishingVolume(
   });
 }
 
-/** Performa konten: per subject (latest-wins), urutan reach tertinggi, maks 50. */
+type SubjectSummary = {
+  subjectType: ContentPerformanceRow["subjectType"];
+  subjectId: string;
+  brandId: string;
+  reach: number;
+  impressions: number;
+  engagements: number;
+  sourceReference: string | null;
+};
+
+/**
+ * Latest-wins per (subject, metric, periode) lalu akumulasi per subject,
+ * urutan reach tertinggi. Dipakai getContentPerformance & getChannelAggregates.
+ */
+function summarizeMetricsBySubject(metrics: ContentMetric[]): SubjectSummary[] {
+  const latest = new Map<string, ContentMetric>();
+  for (const m of metrics) {
+    const k = `${m.subject_type}|${m.subject_id}|${m.metric_key}|${m.period_start}|${m.period_end}`;
+    const prev = latest.get(k);
+    if (!prev || m.created_at >= prev.created_at) latest.set(k, m);
+  }
+  const bySubject = new Map<string, SubjectSummary>();
+  for (const m of latest.values()) {
+    const k = `${m.subject_type}|${m.subject_id}`;
+    const cur = bySubject.get(k) ?? {
+      subjectType: m.subject_type,
+      subjectId: m.subject_id,
+      brandId: m.brand_id,
+      reach: 0,
+      impressions: 0,
+      engagements: 0,
+      sourceReference: null,
+    };
+    if (m.metric_key === "reach") cur.reach += Number(m.value);
+    if (m.metric_key === "impressions") cur.impressions += Number(m.value);
+    if (m.metric_key === "engagements") cur.engagements += Number(m.value);
+    bySubject.set(k, cur);
+  }
+  return [...bySubject.values()].sort((a, b) => b.reach - a.reach);
+}
+
+/** Performa konten: per subject (latest-wins), urutan reach tertinggi: 50 teratas + total subject (F-7/F-8). */
 export async function getContentPerformance(
   supabase: SupabaseClient,
   workspaceId: string,
   range: { from: string; to: string; brandId?: string | null },
-): Promise<QueryOutcome<ContentPerformanceRow[]>> {
+): Promise<QueryOutcome<ContentPerformanceResult>> {
   return wrap(async () => {
     const [metricsRes, brandsRes] = await Promise.all([
       listContentMetrics(supabase, workspaceId, range),
@@ -519,41 +713,8 @@ export async function getContentPerformance(
     const metrics = metricsRes.data;
     const brandName = new Map<string, string>(brandsRes.data.map((b) => [b.id, b.name]));
 
-    const latest = new Map<string, ContentMetric>();
-    for (const m of metrics) {
-      const k = `${m.subject_type}|${m.subject_id}|${m.metric_key}|${m.period_start}|${m.period_end}`;
-      const prev = latest.get(k);
-      if (!prev || m.created_at >= prev.created_at) latest.set(k, m);
-    }
-    const bySubject = new Map<
-      string,
-      {
-        subjectType: ContentPerformanceRow["subjectType"];
-        subjectId: string;
-        brandId: string;
-        reach: number;
-        impressions: number;
-        engagements: number;
-        sourceReference: string | null;
-      }
-    >();
-    for (const m of latest.values()) {
-      const k = `${m.subject_type}|${m.subject_id}`;
-      const cur = bySubject.get(k) ?? {
-        subjectType: m.subject_type,
-        subjectId: m.subject_id,
-        brandId: m.brand_id,
-        reach: 0,
-        impressions: 0,
-        engagements: 0,
-        sourceReference: null,
-      };
-      if (m.metric_key === "reach") cur.reach += Number(m.value);
-      if (m.metric_key === "impressions") cur.impressions += Number(m.value);
-      if (m.metric_key === "engagements") cur.engagements += Number(m.value);
-      bySubject.set(k, cur);
-    }
-    const subjects = [...bySubject.values()].sort((a, b) => b.reach - a.reach).slice(0, 50);
+    const allSubjects = summarizeMetricsBySubject(metrics);
+    const subjects = allSubjects.slice(0, 50);
     const placementIds = subjects
       .filter((s) => s.subjectType === "placement")
       .map((s) => s.subjectId);
@@ -625,21 +786,114 @@ export async function getContentPerformance(
         });
       }
     }
-    return subjects.map((s) => {
-      const lab = labels.get(s.subjectId);
-      return {
-        subjectType: s.subjectType,
-        subjectId: s.subjectId,
-        subjectLabel: lab?.label ?? s.subjectId,
-        brandName: brandName.get(s.brandId) ?? null,
-        channelPlatform: lab?.channelPlatform ?? null,
-        channelAccount: lab?.channelAccount ?? null,
-        reach: s.reach,
-        impressions: s.impressions,
-        engagements: s.engagements,
-        engagementRate: computeEngagementRate(s.engagements, s.reach),
-        sourceReference: s.sourceReference,
+    return {
+      rows: subjects.map((s) => {
+        const lab = labels.get(s.subjectId);
+        return {
+          subjectType: s.subjectType,
+          subjectId: s.subjectId,
+          subjectLabel: lab?.label ?? s.subjectId,
+          brandName: brandName.get(s.brandId) ?? null,
+          channelPlatform: lab?.channelPlatform ?? null,
+          channelAccount: lab?.channelAccount ?? null,
+          reach: s.reach,
+          impressions: s.impressions,
+          engagements: s.engagements,
+          engagementRate: computeEngagementRate(s.engagements, s.reach),
+          sourceReference: s.sourceReference,
+        };
+      }),
+      totalSubjects: allSubjects.length,
+    };
+  });
+}
+
+/** Agregat per channel dari SEMUA subject bermetrik (F-8) — bukan top-50. */
+export async function getChannelAggregates(
+  supabase: SupabaseClient,
+  workspaceId: string,
+  range: { from: string; to: string; brandId?: string | null },
+): Promise<QueryOutcome<ChannelAggregateRow[]>> {
+  return wrap(async () => {
+    const metricsRes = await listContentMetrics(supabase, workspaceId, range);
+    if (!metricsRes.ok) throw new Error("metrics unavailable");
+    const subjects = summarizeMetricsBySubject(metricsRes.data);
+    // Channel per subject: placement & published_post lewat content_placements;
+    // content_item tidak punya channel.
+    const channelBySubject = new Map<string, { platform: string | null; account: string | null }>();
+    const placementIds = subjects
+      .filter((s) => s.subjectType === "placement")
+      .map((s) => s.subjectId);
+    const postIds = subjects
+      .filter((s) => s.subjectType === "published_post")
+      .map((s) => s.subjectId);
+    if (placementIds.length > 0) {
+      const rows = await fetchInBatches<{
+        id: string;
+        social_channels: { platform: string | null; account_name: string | null } | null;
+      }>(placementIds, async (chunk) => {
+        const { data, error } = await supabase
+          .from("content_placements")
+          .select("id, social_channels(platform, account_name)")
+          .in("id", chunk);
+        if (error) throw error;
+        return (data ?? []) as unknown as Array<{
+          id: string;
+          social_channels: { platform: string | null; account_name: string | null } | null;
+        }>;
+      });
+      for (const r of rows) {
+        channelBySubject.set(r.id, {
+          platform: r.social_channels?.platform ?? null,
+          account: r.social_channels?.account_name ?? null,
+        });
+      }
+    }
+    if (postIds.length > 0) {
+      const rows = await fetchInBatches<{
+        id: string;
+        content_placements: {
+          social_channels: { platform: string | null; account_name: string | null } | null;
+        } | null;
+      }>(postIds, async (chunk) => {
+        const { data, error } = await supabase
+          .from("published_posts")
+          .select("id, content_placements(social_channels(platform, account_name))")
+          .in("id", chunk);
+        if (error) throw error;
+        return (data ?? []) as unknown as Array<{
+          id: string;
+          content_placements: {
+            social_channels: { platform: string | null; account_name: string | null } | null;
+          } | null;
+        }>;
+      });
+      for (const pp of rows) {
+        channelBySubject.set(pp.id, {
+          platform: pp.content_placements?.social_channels?.platform ?? null,
+          account: pp.content_placements?.social_channels?.account_name ?? null,
+        });
+      }
+    }
+    const byChannel = new Map<string, ChannelAggregateRow>();
+    for (const subj of subjects) {
+      const ch = channelBySubject.get(subj.subjectId);
+      const key = `${ch?.platform ?? "tanpa channel"}|${ch?.account ?? "-"}`;
+      const cur = byChannel.get(key) ?? {
+        channelPlatform: ch?.platform ?? null,
+        channelAccount: ch?.account ?? null,
+        reach: 0,
+        engagements: 0,
+        engagementRate: null,
+        subjectCount: 0,
       };
-    });
+      cur.reach += subj.reach;
+      cur.engagements += subj.engagements;
+      cur.subjectCount += 1;
+      byChannel.set(key, cur);
+    }
+    return [...byChannel.values()]
+      .map((r) => ({ ...r, engagementRate: computeEngagementRate(r.engagements, r.reach) }))
+      .sort((a, b) => b.reach - a.reach);
   });
 }

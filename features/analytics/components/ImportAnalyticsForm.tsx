@@ -14,12 +14,28 @@ import { importAnalyticsCsvAction } from "../actions";
 import { METRIC_DEFINITIONS } from "../constants";
 import type { ImportSubjectRef } from "../queries";
 
-function ResultMessage({ state }: { state: { ok: boolean; message: string } }) {
+function ResultMessage({
+  state,
+}: {
+  state: { ok: boolean; message: string; warnings?: string[] };
+}) {
   if (!state.message) return null;
   return (
-    <p role={state.ok ? "status" : "alert"} className="text-sm">
-      {state.message}
-    </p>
+    <div>
+      <p role={state.ok ? "status" : "alert"} className="text-sm">
+        {state.message}
+      </p>
+      {state.ok && state.warnings && state.warnings.length > 0 ? (
+        <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-3">
+          <p className="text-sm font-medium">Peringatan — data tetap diimpor:</p>
+          <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">
+            {state.warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -63,8 +79,8 @@ export function ImportAnalyticsForm({
               ))}
             </select>
             <p className="text-xs text-[var(--mt-text-muted)]">
-              Bila satu brand dipilih, semua baris CSV harus milik brand itu. Tanpa pilihan,
-              tiap baris harus dalam scope brand Anda.
+              Bila satu brand dipilih, semua baris CSV harus milik brand itu. Tanpa pilihan, tiap
+              baris harus dalam scope brand Anda.
             </p>
           </div>
           <Input
@@ -116,9 +132,9 @@ export function ImportAnalyticsForm({
             className="w-full rounded-[10px] border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 py-2 font-mono text-sm text-[var(--mt-text)]"
           />
           <p className="text-xs text-[var(--mt-text-muted)]">
-            Satu CSV = satu snapshot = satu periode. Tanggal tiap baris harus di dalam periode
-            di atas. Satu baris buruk = seluruh impor gagal (atomik) — tidak ada yang
-            tersimpan sebagian.
+            Satu CSV = satu snapshot = satu periode. Tanggal tiap baris harus di dalam periode di
+            atas. Satu baris buruk = seluruh impor gagal (atomik) — tidak ada yang tersimpan
+            sebagian.
           </p>
         </div>
 
@@ -139,8 +155,8 @@ export function ImportAnalyticsForm({
       <section aria-label="Katalog metrik">
         <h2 className="text-lg font-semibold">Katalog 14 kunci metrik</h2>
         <p className="mt-1 text-sm text-[var(--mt-text-muted)]">
-          Hanya 12 kunci yang bisa diimpor. Dua kunci turunan dihitung otomatis dan ditolak
-          bila ada di CSV.
+          Hanya 12 kunci yang bisa diimpor. Dua kunci turunan dihitung otomatis dan ditolak bila ada
+          di CSV.
         </p>
         <div className="mt-3 overflow-x-auto rounded-2xl border border-[var(--mt-border)] bg-[var(--mt-surface)]">
           <table className="w-full text-sm">
@@ -169,13 +185,13 @@ export function ImportAnalyticsForm({
       <section aria-label="Referensi subject">
         <h2 className="text-lg font-semibold">Referensi subject (ID untuk kolom subject_ref)</h2>
         <p className="mt-1 text-sm text-[var(--mt-text-muted)]">
-          Salin UUID dari tabel ini ke kolom subject_ref. Hanya subject yang terlihat oleh
-          Anda (sesuai scope brand) yang tampil.
+          Salin UUID dari tabel ini ke kolom subject_ref. Hanya subject yang terlihat oleh Anda
+          (sesuai scope brand) yang tampil.
         </p>
         {subjects.length === 0 ? (
           <p className="mt-2 text-sm text-[var(--mt-text-muted)]">
-            Belum ada placement/konten/postingan di workspace ini — buat konten dulu, lalu
-            kembali ke sini.
+            Belum ada placement/konten/postingan di workspace ini — buat konten dulu, lalu kembali
+            ke sini.
           </p>
         ) : (
           <div className="mt-3 overflow-x-auto rounded-2xl border border-[var(--mt-border)] bg-[var(--mt-surface)]">

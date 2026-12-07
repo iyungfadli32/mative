@@ -41,8 +41,7 @@ export type ValidatedAnalyticsCsvRow = {
   sourceNotes: string;
 };
 
-const UUID_RE =
-  /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 const VALUE_RE = /^[0-9]+(\.[0-9]+)?$/;
 const NEGATIVE_VALUE_RE = /^-?[0-9]+(\.[0-9]+)?$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -74,9 +73,7 @@ export function validateAnalyticsCsvRow(
   const account = (row.account ?? "").trim();
   if (account.length > 120) return fail("account maksimal 120 karakter.");
   const subjectType = (row.subject_type ?? "").trim();
-  if (
-    !(ANALYTICS_SUBJECT_TYPES as readonly string[]).includes(subjectType)
-  ) {
+  if (!(ANALYTICS_SUBJECT_TYPES as readonly string[]).includes(subjectType)) {
     return fail(
       `subject_type '${subjectType}' tidak dikenal (placement/content_item/published_post).`,
     );
@@ -114,10 +111,7 @@ export function validateAnalyticsCsvRow(
   if (sourceNotesRaw.length > 500) return fail("source_notes maksimal 500 karakter.");
   // ASUMSI-7C: video_views/conversions hanya bermakna bila ambang/window
   // attribution-nya dicatat — tanpa itu nilainya tidak ditampilkan.
-  if (
-    (metricKey === "video_views" || metricKey === "conversions") &&
-    sourceNotesRaw === ""
-  ) {
+  if ((metricKey === "video_views" || metricKey === "conversions") && sourceNotesRaw === "") {
     return fail(
       `metric_key '${metricKey}' wajib menyebut ambang/window attribution di source_notes.`,
     );
@@ -165,11 +159,61 @@ export function parseAnalyticsCsv(text: string): ParsedAnalyticsCsv {
  * Mengembalikan baris tervalidasi (siap kirim ke RPC) atau satu pesan
  * galat dengan nomor baris file.
  */
+const ENGAGEMENT_COMPONENT_KEYS = ["likes", "comments", "shares", "saves"] as const;
+
+/**
+ * F-12: engagements harus sama dengan likes+comments+shares+saves bila
+ * komponen-komponen itu diimpor bersamaan untuk subjek yang sama. Ketidak-
+ * cocokan TIDAK memblokir impor (peringatan saja): nilai engagements
+ * dipakai apa adanya, tetapi pengguna diberi tahu agar memeriksa file
+ * sumbernya — tanpa peringatan, dashboard menampilkan angka yang
+ * saling bertentangan tanpa penjelasan.
+ */
+export function checkEngagementConsistency(rows: ValidatedAnalyticsCsvRow[]): string[] {
+  const bySubject = new Map<
+    string,
+    { label: string; engagements?: number; components: number; hasComponent: boolean }
+  >();
+  for (const row of rows) {
+    const key = [row.platform, row.account, row.subjectType, row.subjectRef].join("|");
+    const group = bySubject.get(key) ?? {
+      label: `${row.subjectType}:${row.subjectRef}`,
+      components: 0,
+      hasComponent: false,
+    };
+    if (row.metricKey === "engagements") group.engagements = row.value;
+    if ((ENGAGEMENT_COMPONENT_KEYS as readonly string[]).includes(row.metricKey)) {
+      group.components += row.value;
+      group.hasComponent = true;
+    }
+    bySubject.set(key, group);
+  }
+  const warnings: string[] = [];
+  for (const group of bySubject.values()) {
+    if (
+      group.engagements !== undefined &&
+      group.hasComponent &&
+      group.engagements !== group.components
+    ) {
+      warnings.push(
+        `engagements=${group.engagements} untuk ${group.label} tidak sama dengan jumlah komponennya (likes+comments+shares+saves=${group.components}). Nilai engagements dipakai apa adanya; periksa kembali file sumber.`,
+      );
+    }
+  }
+  if (warnings.length > 10) {
+    const hidden = warnings.length - 10;
+    return [...warnings.slice(0, 10), `…dan ${hidden} ketidakcocokan engagements lainnya.`];
+  }
+  return warnings;
+}
+
 export function validateAnalyticsCsvFile(
   parsed: ParsedAnalyticsCsv,
   periodStart: string,
   periodEnd: string,
-): { ok: true; data: ValidatedAnalyticsCsvRow[] } | { ok: false; error: string } {
+):
+  | { ok: true; data: ValidatedAnalyticsCsvRow[]; warnings: string[] }
+  | { ok: false; error: string } {
   if (!parsed.headersOk) {
     return {
       ok: false,
@@ -201,7 +245,7 @@ export function validateAnalyticsCsvFile(
     seen.set(dupKey, rowNumber);
     data.push(result.data);
   }
-  return { ok: true, data };
+  return { ok: true, data, warnings: checkEngagementConsistency(data) };
 }
 
 /** Template CSV impor (header + 2 baris contoh — ganti subject_ref dengan ID asli). */

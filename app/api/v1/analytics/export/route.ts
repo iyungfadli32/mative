@@ -9,6 +9,7 @@ import {
 import { buildAnalyticsTemplateCsv, exportReportCsv } from "@/features/analytics/csv";
 import { computeEngagementRate, formatMetricValue } from "@/features/analytics/metrics";
 import {
+  getChannelAggregates,
   getContentPerformance,
   getDashboardSummary,
   getPublishingVolume,
@@ -82,22 +83,19 @@ export async function GET(req: NextRequest) {
     return errorJson("FORBIDDEN", "Peran Anda tidak boleh mengekspor data.", 403);
   }
   const brandId = parsed.data.brand ?? null;
-  const range = { from, to, brandId };
+  const range = { from, to, brandId, timezone: ctx.workspace.timezone };
   const filename = `mative-analytics-${report}-${from}-${to}.csv`;
 
   if (report === "workspace") {
-    const [summaryRes] = await Promise.all([
-      getDashboardSummary(supabase, workspaceId, range),
-    ]);
+    const [summaryRes] = await Promise.all([getDashboardSummary(supabase, workspaceId, range)]);
     if (!summaryRes.ok) {
       return errorJson("UNAVAILABLE", ANALYTICS_TABLES_UNAVAILABLE_ID, 503);
     }
-    const source = summaryRes.data.lastSourceReference ?? "";
     const lines: string[][] = summaryRes.data.totals.map((t) => [
       METRIC_LABEL_BY_KEY[t.metric_key as keyof typeof METRIC_LABEL_BY_KEY] ?? t.metric_key,
       String(t.value),
       t.unit,
-      source,
+      (summaryRes.data.sourcesByMetricKey[t.metric_key] ?? []).join("; "),
     ]);
     if (summaryRes.data.partialPeriodRows > 0) {
       lines.push([
@@ -111,11 +109,11 @@ export async function GET(req: NextRequest) {
   }
 
   if (report === "brand-channel") {
-    const [summaryRes, contentRes] = await Promise.all([
+    const [summaryRes, channelRes] = await Promise.all([
       getDashboardSummary(supabase, workspaceId, range),
-      getContentPerformance(supabase, workspaceId, range),
+      getChannelAggregates(supabase, workspaceId, range),
     ]);
-    if (!summaryRes.ok || !contentRes.ok) {
+    if (!summaryRes.ok || !channelRes.ok) {
       return errorJson("UNAVAILABLE", ANALYTICS_TABLES_UNAVAILABLE_ID, 503);
     }
     const periodLabel = `${from} s.d. ${to}`;
@@ -128,18 +126,10 @@ export async function GET(req: NextRequest) {
     ]);
     lines.push([]);
     lines.push(["Channel", "Reach", "Engagements", "Engagement rate (%)", "Periode"]);
-    const byChannel = new Map<string, { reach: number; engagements: number }>();
-    for (const r of contentRes.data) {
-      const key = `${r.channelPlatform ?? "(tanpa channel)"} / ${r.channelAccount ?? "-"}`;
-      const cur = byChannel.get(key) ?? { reach: 0, engagements: 0 };
-      cur.reach += r.reach;
-      cur.engagements += r.engagements;
-      byChannel.set(key, cur);
-    }
-    for (const [channel, v] of byChannel) {
+    for (const v of channelRes.data) {
       const rate = computeEngagementRate(v.engagements, v.reach);
       lines.push([
-        channel,
+        `${v.channelPlatform ?? "(tanpa channel)"} / ${v.channelAccount ?? "-"}`,
         String(v.reach),
         String(v.engagements),
         rate != null ? formatMetricValue(rate, "persen") : "",
@@ -179,7 +169,7 @@ export async function GET(req: NextRequest) {
     if (!contentRes.ok) {
       return errorJson("UNAVAILABLE", ANALYTICS_TABLES_UNAVAILABLE_ID, 503);
     }
-    const lines = contentRes.data.map((r) => [
+    const lines = contentRes.data.rows.map((r) => [
       r.subjectLabel,
       r.subjectType,
       r.brandName ?? "",
@@ -192,7 +182,16 @@ export async function GET(req: NextRequest) {
     return csvResponse(
       filename,
       exportReportCsv(
-        ["Konten / placement", "Jenis", "Brand", "Channel", "Reach", "Impressions", "Engagements", "Engagement rate (%)"],
+        [
+          "Konten / placement",
+          "Jenis",
+          "Brand",
+          "Channel",
+          "Reach",
+          "Impressions",
+          "Engagements",
+          "Engagement rate (%)",
+        ],
         lines,
       ),
     );
@@ -213,14 +212,8 @@ export async function GET(req: NextRequest) {
         ? formatMetricValue(summaryRes.data.publishingAdherence.rate, "persen")
         : "",
     ],
-    [
-      "Tepat jadwal",
-      String(summaryRes.data.publishingAdherence.publishedOnSchedule),
-    ],
-    [
-      "Eligible",
-      String(summaryRes.data.publishingAdherence.plannedEligible),
-    ],
+    ["Tepat jadwal", String(summaryRes.data.publishingAdherence.publishedOnSchedule)],
+    ["Eligible", String(summaryRes.data.publishingAdherence.plannedEligible)],
     [],
     ["Status job", "Jumlah"],
   ];

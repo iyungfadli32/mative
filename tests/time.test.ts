@@ -5,6 +5,8 @@ import {
   formatDateOnly,
   formatInTimezone,
   isValidTimezone,
+  localDateRangeToUtc,
+  localDayStartUtc,
   nowUtcIso,
   utcIsoToDatetimeLocalValue,
 } from "@/lib/time";
@@ -64,5 +66,40 @@ describe("Batch S-3 - utcIsoToDatetimeLocalValue (S-11)", () => {
 
   it("zona tak dikenal tidak melempar, memakai jam lokal browser", () => {
     expect(utcIsoToDatetimeLocalValue("2026-11-20T02:00:00.000Z", "Zona/Ngawur")).toHaveLength(16);
+  });
+});
+
+describe("localDayStartUtc / localDateRangeToUtc (Batch S-7: F-14)", () => {
+  it("awal hari WIB (UTC+7) = 17:00 UTC hari sebelumnya", () => {
+    expect(localDayStartUtc("2026-11-21", "Asia/Jakarta")).toBe("2026-11-20T17:00:00.000Z");
+  });
+
+  it("awal hari UTC = 00:00 UTC hari itu", () => {
+    expect(localDayStartUtc("2026-11-21", "UTC")).toBe("2026-11-21T00:00:00.000Z");
+  });
+
+  it("zona ber-DST: awal hari New York 21 Nov 2026 (EST, UTC-5)", () => {
+    expect(localDayStartUtc("2026-11-21", "America/New_York")).toBe("2026-11-21T05:00:00.000Z");
+  });
+
+  it("rentang satu hari WIB 21 Nov = [20 Nov 17:00Z, 21 Nov 17:00Z)", () => {
+    expect(localDateRangeToUtc("2026-11-21", "2026-11-21", "Asia/Jakarta")).toEqual({
+      fromUtc: "2026-11-20T17:00:00.000Z",
+      toUtc: "2026-11-21T17:00:00.000Z",
+    });
+  });
+
+  it("rentang memakai zona default Asia/Jakarta bila zona tidak diisi", () => {
+    expect(localDateRangeToUtc("2026-11-21", "2026-11-21")).toEqual({
+      fromUtc: "2026-11-20T17:00:00.000Z",
+      toUtc: "2026-11-21T17:00:00.000Z",
+    });
+  });
+
+  it("job 21 Nov 00:30 WIB (20 Nov 17:30 UTC) masuk dalam rentang 21 Nov WIB", () => {
+    const { fromUtc, toUtc } = localDateRangeToUtc("2026-11-21", "2026-11-21", "Asia/Jakarta");
+    const job = new Date("2026-11-20T17:30:00.000Z").getTime();
+    expect(job).toBeGreaterThanOrEqual(new Date(fromUtc).getTime());
+    expect(job).toBeLessThan(new Date(toUtc).getTime());
   });
 });

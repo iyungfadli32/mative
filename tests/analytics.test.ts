@@ -21,6 +21,7 @@ import {
 } from "@/features/analytics/metrics";
 import {
   buildAnalyticsTemplateCsv,
+  checkEngagementConsistency,
   parseAnalyticsCsv,
   validateAnalyticsCsvFile,
   validateAnalyticsCsvRow,
@@ -32,6 +33,7 @@ import {
   METRIC_DEFINITIONS,
 } from "@/features/analytics/constants";
 import { parseAnalyticsParams } from "@/features/analytics/params";
+import { parseCsv } from "@/lib/csv";
 
 describe("computeEngagementRate (ADR-0013 §3)", () => {
   it("120/1000 = 12 (4 desimal, seperti RPC 0021)", () => {
@@ -143,21 +145,35 @@ describe("aggregateLatestWins (impor ulang menimpa)", () => {
 });
 
 describe("isPeriodFullyContained (F-1 Batch 6)", () => {
-    it("periode yang sepenuhnya di dalam rentang dihitung", () => {
-      expect(isPeriodFullyContained("2026-11-01", "2026-11-30", "2026-11-01", "2026-11-30")).toBe(true);
-      expect(isPeriodFullyContained("2026-11-05", "2026-11-10", "2026-11-01", "2026-11-30")).toBe(true);
-      expect(isPeriodFullyContained("2026-11-01", "2026-11-01", "2026-11-01", "2026-11-30")).toBe(true);
-    });
-
-    it("periode yang hanya sebagian masuk rentang tidak dihitung", () => {
-      expect(isPeriodFullyContained("2026-10-25", "2026-11-05", "2026-11-01", "2026-11-30")).toBe(false);
-      expect(isPeriodFullyContained("2026-11-25", "2026-12-05", "2026-11-01", "2026-11-30")).toBe(false);
-      expect(isPeriodFullyContained("2026-10-01", "2026-12-31", "2026-11-01", "2026-11-30")).toBe(false);
-      expect(isPeriodFullyContained("2026-12-01", "2026-12-31", "2026-11-01", "2026-11-30")).toBe(false);
-    });
+  it("periode yang sepenuhnya di dalam rentang dihitung", () => {
+    expect(isPeriodFullyContained("2026-11-01", "2026-11-30", "2026-11-01", "2026-11-30")).toBe(
+      true,
+    );
+    expect(isPeriodFullyContained("2026-11-05", "2026-11-10", "2026-11-01", "2026-11-30")).toBe(
+      true,
+    );
+    expect(isPeriodFullyContained("2026-11-01", "2026-11-01", "2026-11-01", "2026-11-30")).toBe(
+      true,
+    );
   });
 
-  describe("sumByMetric", () => {
+  it("periode yang hanya sebagian masuk rentang tidak dihitung", () => {
+    expect(isPeriodFullyContained("2026-10-25", "2026-11-05", "2026-11-01", "2026-11-30")).toBe(
+      false,
+    );
+    expect(isPeriodFullyContained("2026-11-25", "2026-12-05", "2026-11-01", "2026-11-30")).toBe(
+      false,
+    );
+    expect(isPeriodFullyContained("2026-10-01", "2026-12-31", "2026-11-01", "2026-11-30")).toBe(
+      false,
+    );
+    expect(isPeriodFullyContained("2026-12-01", "2026-12-31", "2026-11-01", "2026-11-30")).toBe(
+      false,
+    );
+  });
+});
+
+describe("sumByMetric", () => {
   it("menjumlahkan per kunci", () => {
     const m = sumByMetric([
       { metric_key: "reach", value: 100 },
@@ -250,7 +266,12 @@ describe("CSV analytics (ASUMSI-7E)", () => {
 
   it("metrik turunan ditolak; kunci tak dikenal ditolak; unit salah ditolak", () => {
     expect(
-      validateAnalyticsCsvRow({ ...validRow, metric_key: "engagement_rate", unit: "persen" }, "2026-11-01", "2026-11-30", 2),
+      validateAnalyticsCsvRow(
+        { ...validRow, metric_key: "engagement_rate", unit: "persen" },
+        "2026-11-01",
+        "2026-11-30",
+        2,
+      ),
     ).toMatchObject({ ok: false, error: expect.stringContaining("turunan") });
     expect(
       validateAnalyticsCsvRow({ ...validRow, metric_key: "foobar" }, "2026-11-01", "2026-11-30", 2),
@@ -271,38 +292,43 @@ describe("CSV analytics (ASUMSI-7E)", () => {
       validateAnalyticsCsvRow({ ...validRow, date: "2026-10-15" }, "2026-11-01", "2026-11-30", 2),
     ).toMatchObject({ ok: false, error: expect.stringContaining("di luar periode") });
     expect(
-      validateAnalyticsCsvRow({ ...validRow, subject_ref: "bukan-uuid" }, "2026-11-01", "2026-11-30", 2),
+      validateAnalyticsCsvRow(
+        { ...validRow, subject_ref: "bukan-uuid" },
+        "2026-11-01",
+        "2026-11-30",
+        2,
+      ),
     ).toMatchObject({ ok: false });
   });
 
   it("nilai negatif diterima hanya untuk followers_net_change (F-4 Batch 6)", () => {
-      expect(
-        validateAnalyticsCsvRow(
-          { ...validRow, metric_key: "followers_net_change", value: "-5" },
-          "2026-11-01",
-          "2026-11-30",
-          2,
-        ),
-      ).toMatchObject({ ok: true });
-      expect(
-        validateAnalyticsCsvRow(
-          { ...validRow, metric_key: "followers_net_change", value: "-5.5" },
-          "2026-11-01",
-          "2026-11-30",
-          2,
-        ),
-      ).toMatchObject({ ok: true });
-      expect(
-        validateAnalyticsCsvRow(
-          { ...validRow, metric_key: "followers_net_change", value: "abc" },
-          "2026-11-01",
-          "2026-11-30",
-          2,
-        ),
-      ).toMatchObject({ ok: false });
-    });
+    expect(
+      validateAnalyticsCsvRow(
+        { ...validRow, metric_key: "followers_net_change", value: "-5" },
+        "2026-11-01",
+        "2026-11-30",
+        2,
+      ),
+    ).toMatchObject({ ok: true });
+    expect(
+      validateAnalyticsCsvRow(
+        { ...validRow, metric_key: "followers_net_change", value: "-5.5" },
+        "2026-11-01",
+        "2026-11-30",
+        2,
+      ),
+    ).toMatchObject({ ok: true });
+    expect(
+      validateAnalyticsCsvRow(
+        { ...validRow, metric_key: "followers_net_change", value: "abc" },
+        "2026-11-01",
+        "2026-11-30",
+        2,
+      ),
+    ).toMatchObject({ ok: false });
+  });
 
-    it("video_views/conversions tanpa source_notes ditolak (ASUMSI-7C)", () => {
+  it("video_views/conversions tanpa source_notes ditolak (ASUMSI-7C)", () => {
     expect(
       validateAnalyticsCsvRow(
         { ...validRow, metric_key: "video_views", unit: "tayangan", source_notes: "" },
@@ -338,6 +364,90 @@ describe("CSV analytics (ASUMSI-7E)", () => {
     expect(validateAnalyticsCsvFile(empty, "2026-11-01", "2026-11-30")).toMatchObject({
       ok: false,
     });
+  });
+});
+
+describe("CSV analytics \u2014 BOM dan konsistensi engagements (Batch S-7: F-9, F-12)", () => {
+  const subjectRef = "11111111-1111-1111-1111-111111111111";
+  const header =
+    "date,platform,account,subject_type,subject_ref,metric_key,value,unit,source_notes";
+  const row = (metricKey: string, value: number) =>
+    `2026-11-15,instagram,akun-contoh,content_item,${subjectRef},${metricKey},${value},interaksi,tes F-12`;
+
+  it("F-9: parseCsv membuang BOM sehingga header pertama terbaca 'date'", () => {
+    const parsed = parseCsv("\uFEFFdate,metric_key\n2026-11-15,reach\n");
+    expect(parsed.headers).toEqual(["date", "metric_key"]);
+    expect(parsed.rows).toEqual([["2026-11-15", "reach"]]);
+  });
+
+  it("F-9: CSV analytics ber-BOM (ekspor Excel 'CSV UTF-8') lolos pemeriksaan header", () => {
+    const parsed = parseAnalyticsCsv(`\uFEFF${buildAnalyticsTemplateCsv()}`);
+    expect(parsed.headersOk).toBe(true);
+    expect(parsed.missingColumns).toEqual([]);
+    expect(parsed.rows).toHaveLength(2);
+  });
+
+  it("F-12: engagements yang tidak sama dengan jumlah komponen diperingatkan, data tetap lolos", () => {
+    const csv = [
+      header,
+      row("engagements", 10),
+      row("likes", 200),
+      row("comments", 100),
+      row("shares", 100),
+      row("saves", 100),
+    ].join("\n");
+    const validated = validateAnalyticsCsvFile(parseAnalyticsCsv(csv), "2026-11-01", "2026-11-30");
+    expect(validated.ok).toBe(true);
+    if (!validated.ok) return;
+    expect(validated.data).toHaveLength(5);
+    expect(validated.warnings).toHaveLength(1);
+    expect(validated.warnings[0]).toContain("engagements=10");
+    expect(validated.warnings[0]).toContain("likes+comments+shares+saves=500");
+  });
+
+  it("F-12: engagements yang sama dengan jumlah komponen tidak diperingatkan", () => {
+    const csv = [
+      header,
+      row("engagements", 500),
+      row("likes", 200),
+      row("comments", 100),
+      row("shares", 100),
+      row("saves", 100),
+    ].join("\n");
+    const validated = validateAnalyticsCsvFile(parseAnalyticsCsv(csv), "2026-11-01", "2026-11-30");
+    expect(validated.ok).toBe(true);
+    if (!validated.ok) return;
+    expect(validated.warnings).toEqual([]);
+  });
+
+  it("F-12: checkEngagementConsistency membandingkan dengan komponen yang diimpor saja", () => {
+    const warnings = checkEngagementConsistency([
+      {
+        rowNumber: 2,
+        date: "2026-11-15",
+        platform: "instagram",
+        account: "akun-contoh",
+        subjectType: "content_item",
+        subjectRef,
+        metricKey: "engagements",
+        value: 10,
+        unit: "interaksi",
+        sourceNotes: "tes",
+      },
+      {
+        rowNumber: 3,
+        date: "2026-11-15",
+        platform: "instagram",
+        account: "akun-contoh",
+        subjectType: "content_item",
+        subjectRef,
+        metricKey: "likes",
+        value: 10,
+        unit: "interaksi",
+        sourceNotes: "tes",
+      },
+    ]);
+    expect(warnings).toEqual([]);
   });
 });
 

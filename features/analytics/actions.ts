@@ -298,5 +298,10 @@ export async function importAnalyticsCsvAction(
     // mempersempit permukaan refetch ke 1 path).
     revalidatePath("/analitik/impor");
   }
+  // F-12: ketidakcocokan engagements vs komponennya adalah peringatan,
+  // bukan galat — sertakan agar form menampilkannya di bawah pesan sukses.
+  if (result.ok && validated.warnings.length > 0) {
+    return { ...result, warnings: validated.warnings };
+  }
   return result;
 }
