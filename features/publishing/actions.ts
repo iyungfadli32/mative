@@ -33,9 +33,14 @@ import {
   getCallerRole,
   PLANNING_TABLES_UNAVAILABLE_ID,
 } from "@/features/planning/context";
-import { PUBLISHING_TABLES_UNAVAILABLE_ID } from "./constants";
+import {
+  PUBLISHING_PROCESS_BATCH_LIMIT,
+  PUBLISHING_PROCESS_MAX_ROUNDS,
+  PUBLISHING_PROCESS_TIMEOUT_MINUTES,
+  PUBLISHING_TABLES_UNAVAILABLE_ID,
+} from "./constants";
 import type { PublishingActionResult } from "./types";
-import { resolvePublishingTimezone, zonedWallClockToUtcIso } from "./utils";
+import { getZonedWallClockIssue, resolvePublishingTimezone, zonedWallClockToUtcIso } from "./utils";
 
 const ok = (message: string, extra?: Partial<PublishingActionResult>): PublishingActionResult => ({
   ok: true,
@@ -46,6 +51,24 @@ const fail = (
   message: string,
   extra?: Partial<PublishingActionResult>,
 ): PublishingActionResult => ({ ok: false, message, ...extra });
+
+/** Segarkan daftar antrean dan halaman detail job sesudah aksi job (R-3/R-6). */
+function revalidatePublishingJob(jobId?: string | null) {
+  revalidatePath("/publishing");
+  if (jobId) revalidatePath(`/publishing/${jobId}`);
+}
+
+/** Pesan galat jadwal yang membedakan jam DST yang tidak ada/ambigu dari format salah (R-3/R-4). */
+function invalidScheduleMessage(wallClock: string, timeZone: string, fallback: string): string {
+  const issue = getZonedWallClockIssue(wallClock, timeZone);
+  if (issue === "nonexistent") {
+    return `Waktu ${wallClock} tidak ada di zona ${timeZone} (jam maju saat transisi DST) — pilih waktu lain.`;
+  }
+  if (issue === "ambiguous") {
+    return `Waktu ${wallClock} terjadi dua kali di zona ${timeZone} (jam mundur saat transisi DST) — pilih waktu lain.`;
+  }
+  return fallback;
+}
 
 function isMissingTableMessage(message: string): boolean {
   return /Could not find the table|does not exist|42P01|PGRST205|Could not find the function/i.test(
@@ -68,6 +91,7 @@ type RpcResult = {
   job_id?: string;
   status?: string;
   processed?: number;
+  remaining_due?: number;
 };
 
 function asRpcResult(data: unknown): RpcResult | null {
@@ -79,15 +103,21 @@ function asRpcResult(data: unknown): RpcResult | null {
 async function getPlacementContext(
   supabase: SupabaseClient,
   placementId: string,
-): Promise<{ workspaceId: string; brandId: string; contentItemId: string; timezone: string } | null> {
+): Promise<{
+  workspaceId: string;
+  brandId: string;
+  contentItemId: string;
+  timezone: string;
+} | null> {
   const { data, error } = await supabase
     .from("content_placements")
     .select("id, timezone, content_items!inner(id, workspace_id, brand_id)")
     .eq("id", placementId)
     .single();
   if (error || !data) return null;
-  const item = (data as unknown as { content_items: { id: string; workspace_id: string; brand_id: string } })
-    .content_items;
+  const item = (
+    data as unknown as { content_items: { id: string; workspace_id: string; brand_id: string } }
+  ).content_items;
   return {
     workspaceId: item.workspace_id,
     brandId: item.brand_id,
@@ -333,18 +363,57 @@ export async function processPublishingJobsCore(
   if (!role || !can(role, "schedule_publish")) {
     return fail("Peran Anda tidak boleh memproses antrean publishing.", { code: "FORBIDDEN" });
   }
-  const { data, error } = await supabase.rpc("process_publishing_jobs", {
-    p_workspace_id: workspaceId,
-    p_job_id: jobId ?? null,
-  });
-  if (error) return fail(dbErrorMessage(error, "Gagal memproses antrean."));
-  const result = asRpcResult(data);
-  if (!result?.ok) {
-    return fail(result?.message ?? "Gagal memproses antrean.", { code: result?.code });
+  // R-3/R-1: paksa batas 2 menit di pemanggil — RPC yang menggantung tidak
+  // boleh memblokir render /publishing tanpa batas. AbortSignal.timeout
+  // membatalkan fetch; RPC sendiri juga dibatasi statement_timeout (0053).
+  const timeout = AbortSignal.timeout(PUBLISHING_PROCESS_TIMEOUT_MINUTES * 60 * 1000);
+  let processedTotal = 0;
+  let remainingDue = 0;
+  let lastMessage: string | undefined;
+  let lastCode: string | undefined;
+  for (let round = 1; round <= PUBLISHING_PROCESS_MAX_ROUNDS; round += 1) {
+    let data: unknown;
+    let rpcError: { message?: string } | null = null;
+    try {
+      const res = await supabase
+        .rpc("process_publishing_jobs", {
+          p_workspace_id: workspaceId,
+          p_job_id: jobId ?? null,
+        })
+        .abortSignal(timeout);
+      data = res.data;
+      rpcError = res.error;
+    } catch (caught) {
+      if (caught instanceof Error && caught.name === "AbortError") {
+        return fail(
+          `Pemrosesan antrean dibatalkan karena melebihi batas ${PUBLISHING_PROCESS_TIMEOUT_MINUTES} menit (ronde ${round}). ${processedTotal} job sudah diproses sebelum batas — proses antrean lagi untuk melanjutkan.`,
+          { processed: processedTotal, remainingDue },
+        );
+      }
+      throw caught;
+    }
+    if (rpcError) return fail(dbErrorMessage(rpcError, "Gagal memproses antrean."));
+    const result = asRpcResult(data);
+    if (!result?.ok) {
+      return fail(result?.message ?? "Gagal memproses antrean.", { code: result?.code });
+    }
+    processedTotal += result.processed ?? 0;
+    remainingDue = result.remaining_due ?? 0;
+    lastMessage = result.message;
+    lastCode = result.code;
+    // R-3/R-2: satu ronde RPC memproses paling banyak 20 job; selama satu
+    // ronde penuh terisi dan masih ada job jatuh tempo, lanjutkan ronde
+    // berikutnya dalam pemanggilan yang sama (tanpa cron/worker).
+    if ((result.processed ?? 0) < PUBLISHING_PROCESS_BATCH_LIMIT || remainingDue === 0) break;
   }
-  return ok(result.message ?? "Antrean diproses.", {
-    processed: result.processed ?? 0,
-    code: result.code,
+  const message =
+    remainingDue > 0
+      ? `${lastMessage ?? "Antrean diproses."} Masih ada ${remainingDue} job jatuh tempo — proses antrean lagi untuk melanjutkan.`
+      : (lastMessage ?? "Antrean diproses.");
+  return ok(message, {
+    processed: processedTotal,
+    remainingDue,
+    code: lastCode,
   });
 }
 
@@ -360,7 +429,16 @@ export async function processPublishingJobs(
   } = await supabase.auth.getUser();
   if (!user) return fail("Anda harus masuk dulu.");
   const result = await processPublishingJobsCore(supabase, user.id, workspaceId, jobId);
-  if (result.ok) revalidatePath("/publishing");
+  // R-3/R-6: 0 job yang diproses bukan sukses — tidak ada job jatuh tempo
+  // atau job sedang dikunci (lease aktif). Sampaikan sebagai info, bukan
+  // sebagai status sukses yang menyesatkan.
+  if (result.ok && (result.processed ?? 0) === 0) {
+    return fail(
+      "Tidak ada job yang bisa diproses saat ini — tidak ada job jatuh tempo, atau job sedang dikunci (lease aktif). Coba lagi nanti.",
+      { processed: 0, remainingDue: result.remainingDue, tone: "info" },
+    );
+  }
+  if (result.ok) revalidatePublishingJob(jobId);
   return result;
 }
 
@@ -392,7 +470,14 @@ export async function createPublishingJobAction(
   let scheduledAtUtc: string | null = null;
   if (parsed.data.scheduledAt) {
     scheduledAtUtc = zonedWallClockToUtcIso(parsed.data.scheduledAt, timezone);
-    if (!scheduledAtUtc) return fail("Jadwal atau zona waktu tidak valid.");
+    if (!scheduledAtUtc)
+      return fail(
+        invalidScheduleMessage(
+          parsed.data.scheduledAt,
+          timezone,
+          "Jadwal atau zona waktu tidak valid.",
+        ),
+      );
   }
   const result = await createPublishingJobCore(supabase, user.id, {
     workspaceId: parsed.data.workspaceId,
@@ -402,6 +487,7 @@ export async function createPublishingJobAction(
   });
   if (result.ok) {
     revalidatePath("/publishing");
+    if (result.jobId) revalidatePath(`/publishing/${result.jobId}`);
     revalidatePath(`/konten/${placement.contentItemId}`);
   }
   return result;
@@ -426,7 +512,7 @@ export async function retryPublishingJobAction(
     workspaceId: parsed.data.workspaceId,
     jobId: parsed.data.jobId,
   });
-  if (result.ok) revalidatePath("/publishing");
+  if (result.ok) revalidatePublishingJob(parsed.data.jobId);
   return result;
 }
 
@@ -451,7 +537,7 @@ export async function cancelPublishingJobAction(
     jobId: parsed.data.jobId,
     reason: parsed.data.reason,
   });
-  if (result.ok) revalidatePath("/publishing");
+  if (result.ok) revalidatePublishingJob(parsed.data.jobId);
   return result;
 }
 
@@ -476,14 +562,21 @@ export async function confirmPublishingJobAction(
   const job = await getJobContext(supabase, parsed.data.jobId);
   if (!job) return fail("Job tidak ditemukan.", { code: "NOT_FOUND" });
   const publishedAtUtc = zonedWallClockToUtcIso(parsed.data.publishedAt, job.timezone);
-  if (!publishedAtUtc) return fail("Waktu publikasi atau zona waktu tidak valid.");
+  if (!publishedAtUtc)
+    return fail(
+      invalidScheduleMessage(
+        parsed.data.publishedAt,
+        job.timezone,
+        "Waktu publikasi atau zona waktu tidak valid.",
+      ),
+    );
   const result = await confirmPublishingJobCore(supabase, user.id, {
     workspaceId: parsed.data.workspaceId,
     jobId: parsed.data.jobId,
     canonicalUrl: parsed.data.canonicalUrl,
     publishedAtUtc,
   });
-  if (result.ok) revalidatePath("/publishing");
+  if (result.ok) revalidatePublishingJob(parsed.data.jobId);
   return result;
 }
 
@@ -508,14 +601,21 @@ export async function reschedulePublishingJobAction(
   if (!job) return fail("Job tidak ditemukan.", { code: "NOT_FOUND" });
   const timezone = resolvePublishingTimezone(null, parsed.data.timezone || job.timezone);
   const scheduledAtUtc = zonedWallClockToUtcIso(parsed.data.scheduledAt, timezone);
-  if (!scheduledAtUtc) return fail("Jadwal atau zona waktu tidak valid.");
+  if (!scheduledAtUtc)
+    return fail(
+      invalidScheduleMessage(
+        parsed.data.scheduledAt,
+        timezone,
+        "Jadwal atau zona waktu tidak valid.",
+      ),
+    );
   const result = await reschedulePublishingJobCore(supabase, user.id, {
     workspaceId: parsed.data.workspaceId,
     jobId: parsed.data.jobId,
     scheduledAtUtc,
     timezone,
   });
-  if (result.ok) revalidatePath("/publishing");
+  if (result.ok) revalidatePublishingJob(parsed.data.jobId);
   return result;
 }
 

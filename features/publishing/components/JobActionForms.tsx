@@ -28,16 +28,21 @@ import {
   utcIsoToZonedWallClock,
 } from "../utils";
 
-function ResultMessage({ state }: { state: { ok: boolean; message: string } }) {
+type FormResult = { ok: boolean; message: string; tone?: "info" };
+
+function ResultMessage({ state }: { state: FormResult }) {
   if (!state.message) return null;
+  // R-3/R-6: "info" bukan sukses dan bukan galat (mis. 0 job bisa diproses) —
+  // umumkan sebagai status, bukan sebagai alert galat.
+  const isInfo = state.tone === "info";
   return (
-    <p role={state.ok ? "status" : "alert"} className="text-sm">
+    <p role={isInfo || state.ok ? "status" : "alert"} className="text-sm">
       {state.message}
     </p>
   );
 }
 
-const initial = { ok: false, message: "" };
+const initial: FormResult = { ok: false, message: "" };
 
 function useJobForm(action: (prev: typeof initial, fd: FormData) => Promise<typeof initial>) {
   return useActionState(action, initial);

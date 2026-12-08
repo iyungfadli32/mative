@@ -46,25 +46,135 @@ function tzOffsetMs(date: Date, timeZone: string): number {
  * `timeZone`) → ISO UTC. Null bila format salah / zona tidak valid.
  * Dua iterasi offset supaya benar di sekitar transisi DST.
  */
-export function zonedWallClockToUtcIso(wallClock: string, timeZone: string): string | null {
-  if (!isValidTimezone(timeZone)) return null;
-  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(wallClock.trim());
-  if (!m) return null;
-  const year = Number(m[1]);
-  const month = Number(m[2]);
-  const day = Number(m[3]);
-  const hour = Number(m[4]);
-  const minute = Number(m[5]);
-  const second = Number(m[6] ?? 0);
-  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59)
+export type ZonedWallClockIssue = "nonexistent" | "ambiguous";
+
+type ZonedWallClockParts = {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second: number;
+};
+
+/** Wall-clock parts of one instant in a zone (null when the zone is unknown). */
+function zonedWallClockParts(date: Date, timeZone: string): ZonedWallClockParts | null {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(date);
+    const value = (type: string) =>
+      Number(parts.find((part) => part.type === type)?.value ?? Number.NaN);
+    const result = {
+      year: value("year"),
+      month: value("month"),
+      day: value("day"),
+      hour: value("hour"),
+      minute: value("minute"),
+      second: value("second"),
+    };
+    if (Object.values(result).some((n) => Number.isNaN(n))) return null;
+    return result;
+  } catch {
     return null;
-  const guess = Date.UTC(year, month - 1, day, hour, minute, second);
-  // Tebakan pertama bisa jatuh di sisi DST yang salah — hitung ulang sekali.
-  let utc = guess - tzOffsetMs(new Date(guess), timeZone);
-  utc = guess - tzOffsetMs(new Date(utc), timeZone);
-  const out = new Date(utc);
-  if (Number.isNaN(out.getTime())) return null;
-  return out.toISOString();
+  }
+}
+
+/**
+ * Resolve a wall clock in an IANA zone to one UTC instant, rejecting wall
+ * clocks that do not exist (spring-forward gap) or occur twice (fall-back
+ * overlap) instead of silently mapping them to a single instant. Returns
+ * null for malformed input, impossible calendar dates or unknown zones.
+ */
+function resolveZonedWallClock(
+  wallClock: string,
+  timeZone: string,
+): { utcMs: number } | { issue: ZonedWallClockIssue } | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(wallClock);
+  if (!match) return null;
+  const [, y, mo, d, h, mi, s] = match;
+  const wanted: ZonedWallClockParts = {
+    year: Number(y),
+    month: Number(mo),
+    day: Number(d),
+    hour: Number(h),
+    minute: Number(mi),
+    second: Number(s ?? 0),
+  };
+  if (
+    wanted.month < 1 ||
+    wanted.month > 12 ||
+    wanted.day < 1 ||
+    wanted.day > 31 ||
+    wanted.hour > 23 ||
+    wanted.minute > 59 ||
+    wanted.second > 59
+  ) {
+    return null;
+  }
+  const guessDate = new Date(
+    Date.UTC(wanted.year, wanted.month - 1, wanted.day, wanted.hour, wanted.minute, wanted.second),
+  );
+  if (
+    guessDate.getUTCFullYear() !== wanted.year ||
+    guessDate.getUTCMonth() !== wanted.month - 1 ||
+    guessDate.getUTCDate() !== wanted.day
+  ) {
+    return null;
+  }
+  try {
+    const guessMs = guessDate.getTime();
+    const offsets = new Set<number>();
+    for (const deltaMs of [-6 * 60 * 60 * 1000, 0, 6 * 60 * 60 * 1000]) {
+      offsets.add(tzOffsetMs(new Date(guessMs + deltaMs), timeZone));
+    }
+    const matches = new Set<number>();
+    for (const offset of offsets) {
+      const utcMs = guessMs - offset;
+      const roundTripped = zonedWallClockParts(new Date(utcMs), timeZone);
+      if (
+        roundTripped &&
+        roundTripped.year === wanted.year &&
+        roundTripped.month === wanted.month &&
+        roundTripped.day === wanted.day &&
+        roundTripped.hour === wanted.hour &&
+        roundTripped.minute === wanted.minute &&
+        roundTripped.second === wanted.second
+      ) {
+        matches.add(utcMs);
+      }
+    }
+    if (matches.size === 1) return { utcMs: [...matches][0] };
+    if (matches.size === 0) return { issue: "nonexistent" };
+    return { issue: "ambiguous" };
+  } catch {
+    return null;
+  }
+}
+
+/** Wall clock that falls in a DST gap or occurs twice in the zone, or null when valid/unparseable. */
+export function getZonedWallClockIssue(
+  wallClock: string,
+  timeZone: string,
+): ZonedWallClockIssue | null {
+  const resolved = resolveZonedWallClock(wallClock, timeZone);
+  if (!resolved || "utcMs" in resolved) return null;
+  return resolved.issue;
+}
+
+export function zonedWallClockToUtcIso(wallClock: string, timeZone: string): string | null {
+  const resolved = resolveZonedWallClock(wallClock, timeZone);
+  if (!resolved || !("utcMs" in resolved)) return null;
+  const utc = new Date(resolved.utcMs);
+  if (Number.isNaN(utc.getTime())) return null;
+  return utc.toISOString();
 }
 
 /** ISO UTC → wall-clock "YYYY-MM-DDTHH:mm" di zona `timeZone` (untuk prefill input datetime-local). */

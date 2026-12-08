@@ -13,6 +13,7 @@ import {
   countAttentionJobs,
   countFailedAttempts,
   getAttentionJobs,
+  getZonedWallClockIssue,
   isJobDueSoon,
   isJobOverdue,
   isValidPublishUrl,
@@ -51,6 +52,36 @@ describe("zonedWallClockToUtcIso", () => {
   it("utcIsoToZonedWallClock mengembalikan string kosong untuk input kosong/tidak valid", () => {
     expect(utcIsoToZonedWallClock(null, "Asia/Jakarta")).toBe("");
     expect(utcIsoToZonedWallClock("bukan-iso", "Asia/Jakarta")).toBe("");
+  });
+});
+
+describe("getZonedWallClockIssue (R-3: wall-clock DST)", () => {
+  it("menolak jam yang tidak ada saat spring forward (New York 2026-03-08 02:30)", () => {
+    expect(zonedWallClockToUtcIso("2026-03-08T02:30", "America/New_York")).toBeNull();
+    expect(getZonedWallClockIssue("2026-03-08T02:30", "America/New_York")).toBe("nonexistent");
+  });
+
+  it("menolak jam yang terjadi dua kali saat fall back (New York 2026-11-01 01:30)", () => {
+    expect(zonedWallClockToUtcIso("2026-11-01T01:30", "America/New_York")).toBeNull();
+    expect(getZonedWallClockIssue("2026-11-01T01:30", "America/New_York")).toBe("ambiguous");
+  });
+
+  it("menerima jam valid di sekitar transisi DST", () => {
+    expect(zonedWallClockToUtcIso("2026-03-08T03:30", "America/New_York")).toBe(
+      "2026-03-08T07:30:00.000Z",
+    );
+    expect(zonedWallClockToUtcIso("2026-11-01T02:30", "America/New_York")).toBe(
+      "2026-11-01T07:30:00.000Z",
+    );
+    expect(getZonedWallClockIssue("2026-03-08T03:30", "America/New_York")).toBeNull();
+    expect(getZonedWallClockIssue("2026-11-01T02:30", "America/New_York")).toBeNull();
+  });
+
+  it("zona tanpa DST (Asia/Jakarta) tidak terpengaruh transisi", () => {
+    expect(zonedWallClockToUtcIso("2026-03-08T02:30", "Asia/Jakarta")).toBe(
+      "2026-03-07T19:30:00.000Z",
+    );
+    expect(getZonedWallClockIssue("2026-03-08T02:30", "Asia/Jakarta")).toBeNull();
   });
 });
 

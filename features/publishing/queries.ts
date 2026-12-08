@@ -15,6 +15,7 @@ import type {
 } from "./types";
 
 import { wrapQueryOutcome as wrap, type QueryOutcome } from "@/lib/query";
+import { PUBLISHING_JOB_LIST_LIMIT } from "./constants";
 
 const JOB_COLUMNS =
   "id, workspace_id, placement_id, placement_version_id, scheduled_at, timezone, status, idempotency_key, provider_job_id, next_attempt_at, attempt_count, lease_owner, lease_until, created_by, assigned_to, created_at, updated_at";
@@ -133,9 +134,24 @@ export async function listPublishingJobs(
       .select(JOB_COLUMNS)
       .eq("workspace_id", workspaceId)
       .order("created_at", { ascending: false })
-      .limit(200);
+      .limit(PUBLISHING_JOB_LIST_LIMIT);
     if (error) throw error;
     return attachContexts(supabase, (data ?? []) as PublishingJob[]);
+  });
+}
+
+/** Jumlah seluruh job satu workspace (tanpa batas tampil) — dipakai untuk menandai sisa antrean (R-3/R-2). */
+export async function countPublishingJobs(
+  supabase: SupabaseClient,
+  workspaceId: string,
+): Promise<QueryOutcome<number>> {
+  return wrap(async () => {
+    const { count, error } = await supabase
+      .from("publishing_jobs")
+      .select("id", { count: "exact", head: true })
+      .eq("workspace_id", workspaceId);
+    if (error) throw error;
+    return count ?? 0;
   });
 }
 

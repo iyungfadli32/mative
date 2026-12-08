@@ -59,6 +59,15 @@ export const PUBLISHING_LEASE_MINUTES = 5;
 export const PUBLISHING_PROCESS_TIMEOUT_MINUTES = 2;
 export const PUBLISHING_PROCESS_BATCH_LIMIT = 20;
 
+// Satu pemanggilan proses (form maupun pemrosesan otomatis halaman) boleh
+// mengulang RPC sampai batas ini, jadi antrean >20 job jatuh tempo tetap
+// maju tanpa menunggu kunjungan berikutnya (5 ronde x 20 job = 100 job).
+export const PUBLISHING_PROCESS_MAX_ROUNDS = 5;
+
+// Daftar antrean menampilkan job terbaru sampai batas ini; total job
+// dihitung terpisah agar sisa antrean yang lebih lama tetap terlihat.
+export const PUBLISHING_JOB_LIST_LIMIT = 500;
+
 /** Kode galat yang dikembalikan RPC 0020 (dipakai UI + API + tes). */
 export const PUBLISHING_ERROR_CODES = [
   "UNAUTHENTICATED",

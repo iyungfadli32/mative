@@ -45,7 +45,7 @@ function JobCard({ job }: { job: PublishingJobRow }) {
           ? `${formatInTimezone(job.scheduled_at, job.timezone)} (${job.timezone})`
           : "Segera (Ready)"}
       </p>
-      {job.next_attempt_at ? (
+      {job.status === "ready" && job.next_attempt_at ? (
         <p className="text-sm text-[var(--mt-text-muted)]">
           Percobaan berikutnya: {formatInTimezone(job.next_attempt_at, job.timezone)}
         </p>
@@ -79,10 +79,13 @@ export function PublishingQueue({
   workspaceId,
   jobs,
   canManage,
+  totalCount,
 }: {
   workspaceId: string;
   jobs: PublishingJobRow[];
   canManage: boolean;
+  /** Jumlah seluruh job workspace (tanpa batas tampil) — bila ada, header memakai angka ini (R-3/R-2). */
+  totalCount?: number;
 }) {
   const attention = getAttentionJobs(jobs);
   return (
@@ -104,7 +107,7 @@ export function PublishingQueue({
       </section>
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-semibold">Semua job ({jobs.length})</h2>
+          <h2 className="text-base font-semibold">Semua job ({totalCount ?? jobs.length})</h2>
           {canManage ? <ProcessQueueForm workspaceId={workspaceId} /> : null}
         </div>
         {canManage ? (
@@ -112,6 +115,12 @@ export function PublishingQueue({
             Antrean juga diproses otomatis saat halaman ini dimuat (worker lokal Phase 6 — job jatuh
             tempo diserahkan ke aksi manual). Tombol di atas menjalankan pemrosesan ulang tanpa
             memuat ulang halaman.
+          </p>
+        ) : null}
+        {typeof totalCount === "number" && totalCount > jobs.length ? (
+          <p className="mt-1 text-sm text-[var(--mt-text-muted)]">
+            Menampilkan {jobs.length} job terbaru dari {totalCount} — job lebih lama tetap diproses
+            antrean, tapi tidak tampil di daftar ini.
           </p>
         ) : null}
         {jobs.length === 0 ? (

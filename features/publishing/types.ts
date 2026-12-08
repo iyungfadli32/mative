@@ -94,4 +94,8 @@ export type PublishingActionResult = {
   processed?: number;
   /** Kode RPC 0020 (FORBIDDEN, DUPLICATE_JOB, …) — dipakai pemetaan status HTTP API. */
   code?: string;
+  /** Job jatuh tempo yang masih tersisa sesudah pemrosesan (R-3/R-2). */
+  remainingDue?: number;
+  /** "info" = bukan sukses dan bukan galat (mis. 0 job bisa diproses). */
+  tone?: "info";
 };

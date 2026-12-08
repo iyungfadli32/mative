@@ -22,7 +22,7 @@ function migrationFiles(): Array<{ name: string; sql: string }> {
 }
 
 describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
-  it("memiliki 52 migrasi berversi berurutan 0001—0052", () => {
+  it("memiliki 53 migrasi berversi berurutan 0001—0053", () => {
     const files = migrationFiles();
     expect(files.map((f) => f.name)).toEqual([
       "0001_profiles.sql",
@@ -77,6 +77,7 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       "0050_unify_client_comment_key.sql",
       "0051_grant_service_role_profiles.sql",
       "0052_batch_r2_low_fixes.sql",
+      "0053_publishing_r3_timeouts_queue.sql",
     ]);
   });
 
@@ -173,6 +174,11 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       if (name === "0051_grant_service_role_profiles.sql") {
         continue;
       }
+      // 0053 hanya mendefinisikan ulang fungsi RPC yang SUDAH ada + ALTER FUNCTION + UPDATE backfill
+      // (tanpa tabel/policy baru).
+      if (name === "0053_publishing_r3_timeouts_queue.sql") {
+        continue;
+      }
       if (!/create table/i.test(sql)) {
         expect(sql, `${name} harus menulis ulang policy`).toMatch(/create policy/i);
         continue;
@@ -193,6 +199,7 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       // 0023 sama: hanya menulis ulang policy SELECT ai_generations
       // 0044 hanya mengganti constraint unik dengan indeks unik parsial (tanpa objek/grant baru).
       // (0022) tanpa objek/grant baru.
+      // 0053 hanya mendefinisikan ulang fungsi RPC yang SUDAH ada + ALTER FUNCTION + UPDATE backfill (tanpa objek/grant baru).
       if (
         name === "0015_notification_scope_placement.sql" ||
         name === "0019_brands_insert_scope_fix.sql" ||
@@ -200,7 +207,8 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
         name === "0039_batch_s4_version_lock.sql" ||
         name === "0044_batch_s7_invitation_pending_unique.sql" ||
         name === "0047_add_ai_generations_error_message.sql" ||
-        name === "0048_drop_obsolete_update_content_item_overload.sql"
+        name === "0048_drop_obsolete_update_content_item_overload.sql" ||
+        name === "0053_publishing_r3_timeouts_queue.sql"
       )
         continue;
       expect(sql, `${name} harus revoke grant default`).toMatch(/revoke all on/i);
