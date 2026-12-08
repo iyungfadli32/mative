@@ -510,16 +510,23 @@ async function fetchWorkspaceMembers(
       .from("profiles")
       .select("id, display_name")
       .in("id", ids);
+    // Nama tampilan: pakai display_name bila ada; bila profil tidak ada atau
+    // namanya kosong, pakai "Pengguna <8 karakter pertama id>" agar opsi
+    // filter (mis. filter Aktor di log AI, filter Pemilik di /ide) tetap bisa
+    // dibedakan — "—" untuk semua anggota membuat filter aktor tidak berguna
+    // (follow-up R-5: akun uji A/B tanpa profil tampil "—" semua).
     const names = new Map(
       ((profiles ?? []) as Array<{ id: string; display_name: string | null }>).map((p) => [
         p.id,
-        p.display_name ?? "—",
+        p.display_name != null && p.display_name.trim() !== ""
+          ? p.display_name
+          : `Pengguna ${p.id.slice(0, 8)}`,
       ]),
     );
     return (data as Array<{ user_id: string; workspace_role: string }>).map((r) => ({
       userId: r.user_id,
       role: r.workspace_role,
-      displayName: names.get(r.user_id) ?? "—",
+      displayName: names.get(r.user_id) ?? `Pengguna ${r.user_id.slice(0, 8)}`,
     }));
   } catch {
     return [];
