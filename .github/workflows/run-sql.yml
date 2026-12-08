@@ -1,0 +1,32 @@
+name: Run SQL on Supabase (manual)
+
+# Manual-only runner for MaTive migrations and pgTAP tests, replacing the
+# dead Codespace psql path. Triggered by workflow_dispatch from the
+# coordinator; the DB password lives only in the SUPABASE_DB_PASSWORD
+# repository secret (never in the repo or logs — GitHub masks secrets).
+on:
+  workflow_dispatch:
+    inputs:
+      file:
+        description: "SQL file in repo (supabase/migrations/*.sql or supabase/tests/*.sql)"
+        required: true
+        type: string
+
+jobs:
+  run-sql:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate input
+        run: |
+          case "${{ inputs.file }}" in
+            supabase/migrations/*.sql|supabase/tests/*.sql) ;;
+            *) echo "Refusing file outside supabase/migrations or supabase/tests: ${{ inputs.file }}"; exit 1 ;;
+          esac
+          test -f "${{ inputs.file }}" || { echo "File not found: ${{ inputs.file }}"; exit 1; }
+      - name: Install psql
+        run: sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq postgresql-client
+      - name: Run SQL via psql
+        env:
+          DATABASE_URL: postgresql://postgres.kwyqtlxglhlvtghfrnhr:${{ secrets.SUPABASE_DB_PASSWORD }}@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "${{ inputs.file }}"
