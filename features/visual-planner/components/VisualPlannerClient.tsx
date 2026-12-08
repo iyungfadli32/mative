@@ -59,28 +59,28 @@ function SortableRow({
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`flex items-start gap-3 rounded-lg border p-3 ${isDragging ? "border-blue-400 bg-blue-50 shadow" : "border-slate-200 bg-white"}`}
+      className={`flex items-start gap-3 rounded-lg border p-3 ${isDragging ? "border-[var(--mt-blue-800)] bg-[var(--mt-blue-100)] shadow" : "border-[var(--mt-border)] bg-[var(--mt-surface)]"}`}
     >
       <button
         type="button"
         {...attributes}
         {...listeners}
-        className="mt-1 shrink-0 cursor-grab rounded border border-slate-200 px-2 py-1 text-xs text-slate-500 active:cursor-grabbing"
+        className="mt-1 shrink-0 cursor-grab rounded border border-[var(--mt-border)] px-2 py-1 text-xs text-[var(--mt-text-muted)] active:cursor-grabbing"
         aria-label={`Seret ${item.content_title} untuk mengubah urutan`}
         title="Seret untuk mengubah urutan"
       >
         ⠿
       </button>
-      <span className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white">
+      <span className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--mt-navy-950)] text-xs font-semibold text-white">
         {index + 1}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium">{item.content_title}</span>
-        <span className="mt-0.5 block text-xs text-slate-500">
+        <span className="mt-0.5 block text-xs text-[var(--mt-text-muted)]">
           {item.channel_platform ?? "Channel"} · {item.platform_format ?? "format tidak diatur"} ·{" "}
           {formatDate(item.scheduled_at)}
         </span>
-        <span className="mt-0.5 block text-xs text-slate-500">
+        <span className="mt-0.5 block text-xs text-[var(--mt-text-muted)]">
           Status konten: {item.content_status} · Distribusi: {item.distribution_status}
         </span>
       </span>
@@ -89,7 +89,7 @@ function SortableRow({
           type="button"
           onClick={onMoveUp}
           disabled={index === 0}
-          className="rounded border border-slate-200 px-2 py-1 text-xs disabled:opacity-40"
+          className="rounded border border-[var(--mt-border)] px-2 py-1 text-xs disabled:opacity-40"
         >
           ↑ Naik
         </button>
@@ -97,14 +97,14 @@ function SortableRow({
           type="button"
           onClick={onMoveDown}
           disabled={index === total - 1}
-          className="rounded border border-slate-200 px-2 py-1 text-xs disabled:opacity-40"
+          className="rounded border border-[var(--mt-border)] px-2 py-1 text-xs disabled:opacity-40"
         >
           ↓ Turun
         </button>
         <button
           type="button"
           onClick={onRemove}
-          className="rounded border border-slate-200 px-2 py-1 text-xs text-red-700"
+          className="rounded border border-[var(--mt-border)] px-2 py-1 text-xs text-[var(--mt-danger-text)]"
         >
           Lepas
         </button>
@@ -208,7 +208,7 @@ export default function VisualPlannerClient({
 
   return (
     <div className="space-y-6">
-      <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+      <div className="rounded-lg border border-[var(--mt-amber-500)] bg-[var(--mt-amber-100)] p-3 text-sm text-[var(--mt-amber-800)]">
         {VISUAL_PREVIEW_APPROXIMATE_LABEL_ID} Urutan di bawah ini hanya mengatur tampilan feed —
         jadwal tayang (scheduled_at) tiap placement TIDAK berubah.
       </div>
@@ -217,12 +217,12 @@ export default function VisualPlannerClient({
         <h2 className="text-base font-semibold">
           Urutan feed — {channelLabel} · {brandName}
         </h2>
-        <p className="mt-1 text-sm text-slate-600">
+        <p className="mt-1 text-sm text-[var(--mt-text-muted)]">
           Seret kartu (atau pakai tombol Naik/Turun) untuk mengubah urutan, lalu tekan &ldquo;Simpan
           urutan&rdquo;. Placement yang belum masuk urutan ada di bawah.
         </p>
         {orderedItems.length === 0 ? (
-          <p className="mt-3 rounded-lg border border-dashed p-4 text-sm text-slate-500">
+          <p className="mt-3 rounded-lg border border-dashed p-4 text-sm text-[var(--mt-text-muted)]">
             Belum ada placement dalam urutan. Tambahkan dari daftar di bawah.
           </p>
         ) : (
@@ -253,17 +253,19 @@ export default function VisualPlannerClient({
             type="button"
             onClick={save}
             disabled={isPending || !dirty}
-            className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
+            className="rounded bg-[var(--mt-navy-950)] px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
           >
             {isPending ? "Menyimpan…" : "Simpan urutan"}
           </button>
           {dirty ? (
-            <span className="text-sm text-amber-700">Ada perubahan yang belum disimpan.</span>
+            <span className="text-sm text-[var(--mt-amber-800)]">
+              Ada perubahan yang belum disimpan.
+            </span>
           ) : (
-            <span className="text-sm text-slate-500">Urutan tersimpan.</span>
+            <span className="text-sm text-[var(--mt-text-muted)]">Urutan tersimpan.</span>
           )}
           {message ? (
-            <span className="text-sm text-slate-700" role="status">
+            <span className="text-sm text-[var(--mt-text)]" role="status">
               {message}
             </span>
           ) : null}
@@ -273,7 +275,7 @@ export default function VisualPlannerClient({
       <section aria-label="Placement belum masuk urutan">
         <h2 className="text-base font-semibold">Belum masuk urutan ({unorderedItems.length})</h2>
         {unorderedItems.length === 0 ? (
-          <p className="mt-2 text-sm text-slate-500">
+          <p className="mt-2 text-sm text-[var(--mt-text-muted)]">
             Semua placement di channel ini sudah masuk urutan.
           </p>
         ) : (
@@ -281,11 +283,11 @@ export default function VisualPlannerClient({
             {unorderedItems.map((item) => (
               <li
                 key={item.id}
-                className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-3"
+                className="flex items-start gap-3 rounded-lg border border-[var(--mt-border)] bg-[var(--mt-surface)] p-3"
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{item.content_title}</span>
-                  <span className="mt-0.5 block text-xs text-slate-500">
+                  <span className="mt-0.5 block text-xs text-[var(--mt-text-muted)]">
                     {item.platform_format ?? "format tidak diatur"} ·{" "}
                     {formatDate(item.scheduled_at)}
                     {" · "}Status konten: {item.content_status}
@@ -294,7 +296,7 @@ export default function VisualPlannerClient({
                 <button
                   type="button"
                   onClick={() => setOrderedIds((ids) => [...ids, item.id])}
-                  className="shrink-0 rounded border border-slate-200 px-2 py-1 text-xs"
+                  className="shrink-0 rounded border border-[var(--mt-border)] px-2 py-1 text-xs"
                 >
                   + Tambah ke urutan
                 </button>

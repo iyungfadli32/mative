@@ -33,6 +33,8 @@ function useBriefDraft(draftKey: string): string | null {
     try {
       return localStorage.getItem(draftKey);
     } catch {
+      // Baca gagal (privat / diblokir) = dianggap tidak ada draf lokal;
+      // salinan server tetap otoritatif, jadi tidak ada data yang hilang.
       return null;
     }
   }, [draftKey]);
@@ -40,12 +42,18 @@ function useBriefDraft(draftKey: string): string | null {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }
 
-function saveBriefDraft(draftKey: string, values: Record<string, string>): void {
+/**
+ * Simpan draf brief ke localStorage. Mengembalikan false bila gagal
+ * (kuota penuh / mode privat) — pemanggil WAJIB menampilkan peringatan
+ * non-blokir ((i) R-3); sebelumnya galat ditelan diam-diam.
+ */
+function saveBriefDraft(draftKey: string, values: Record<string, string>): boolean {
   try {
     localStorage.setItem(draftKey, JSON.stringify(values));
     window.dispatchEvent(new Event(DRAFT_EVENT));
+    return true;
   } catch {
-    // abaikan (kuota penuh / privat)
+    return false;
   }
 }
 
@@ -88,6 +96,9 @@ export function BriefEditor({
   const [savedDraft, setSavedDraft] = useState<string | null>(null);
   const [draftNotice, setDraftNotice] = useState(false);
   const [draftChecked, setDraftChecked] = useState(false);
+  // (i) R-3: true bila penyimpanan draf lokal pernah gagal — tampilkan
+  // peringatan non-blokir (sekali, sampai halaman dimuat ulang).
+  const [draftSaveFailed, setDraftSaveFailed] = useState(false);
   const [prevInitial, setPrevInitial] = useState(initial);
   const [state, formAction, pending] = useActionState(updateBriefAction, {
     ok: false,
@@ -114,9 +125,12 @@ export function BriefEditor({
   }
 
   // Simpan draf tiap kali nilai berubah (debounce 500 ms). Effect ini hanya
-  // menulis ke external store (localStorage) — bukan setState.
+  // menulis ke external store (localStorage) — bukan setState, kecuali bila
+  // penyimpanan gagal ((i) R-3: beri tahu pengguna, jangan diam-diam).
   useEffect(() => {
-    const timer = setTimeout(() => saveBriefDraft(draftKey, values), 500);
+    const timer = setTimeout(() => {
+      if (!saveBriefDraft(draftKey, values)) setDraftSaveFailed(true);
+    }, 500);
     return () => clearTimeout(timer);
   }, [values, draftKey]);
 
@@ -158,6 +172,15 @@ export function BriefEditor({
       <input type="hidden" name="baseVersion" value={baseVersion} />
       <input type="hidden" name="briefSnapshot" value={JSON.stringify(snapshot)} />
       <p className="text-sm text-[var(--mt-text-muted)]">Template: {templateName}</p>
+      {draftSaveFailed ? (
+        <p
+          role="status"
+          className="rounded-xl border border-[var(--mt-amber-500)] bg-[var(--mt-surface)] p-3 text-sm"
+        >
+          Draf lokal tidak tersimpan — periksa ruang penyimpanan. Perubahan Anda tetap aman setelah
+          brief disimpan sebagai versi baru.
+        </p>
+      ) : null}
       {draftNotice ? (
         <div
           role="alert"

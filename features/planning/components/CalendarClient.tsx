@@ -257,6 +257,7 @@ export function CalendarClient({
                 {["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"].map((d) => (
                   <th
                     key={d}
+                    scope="col"
                     className="border-b border-[var(--mt-border)] p-2 text-left font-semibold"
                   >
                     {d}

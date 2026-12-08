@@ -13,6 +13,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { dbErrorMessage } from "@/lib/db-errors";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseAdminClient, getSupabaseServerClient } from "@/lib/supabase/server";
 import { SUPABASE_NOT_CONFIGURED_ID } from "@/lib/env";
@@ -58,20 +59,6 @@ const fail = (message: string, extra?: Partial<AiActionResult>): AiActionResult 
   message,
   ...extra,
 });
-
-function isMissingTableMessage(message: string): boolean {
-  return /Could not find the table|Could not find the function|does not exist|42P01|PGRST205/i.test(
-    message,
-  );
-}
-
-function dbErrorMessage(error: { message?: string } | null, fallback: string): string {
-  const message = error?.message ?? fallback;
-  if (isMissingTableMessage(message)) return AI_TABLES_UNAVAILABLE_ID;
-  // S-4: jangan bocorkan pesan database mentah ke UI; detail hanya ke log server.
-  if (error?.message) console.error("[db]", fallback, error.message);
-  return fallback;
-}
 
 function asRpcResult(data: unknown): InsertAiDraftVersionRpcResult | null {
   if (!data || typeof data !== "object") return null;
@@ -204,7 +191,7 @@ export async function runAiAction(
     p_workspace_id: input.workspaceId,
   });
   if (usageError) {
-    return fail(dbErrorMessage(usageError, "Gagal memeriksa kuota AI."));
+    return fail(dbErrorMessage(usageError, "Gagal memeriksa kuota AI.", AI_TABLES_UNAVAILABLE_ID));
   }
   const used = usageData as number;
   if (used < 0) return logRejected("forbidden", AI_ACCESS_DENIED_ID, "FORBIDDEN");
@@ -264,7 +251,13 @@ export async function runAiAction(
       .select("brand_id")
       .eq("campaign_id", input.contextId);
     if (campaignBrandLinksError) {
-      return fail(dbErrorMessage(campaignBrandLinksError, "Gagal memeriksa brand campaign."));
+      return fail(
+        dbErrorMessage(
+          campaignBrandLinksError,
+          "Gagal memeriksa brand campaign.",
+          AI_TABLES_UNAVAILABLE_ID,
+        ),
+      );
     }
     const campaignBrandIds = (campaignBrandLinks ?? []).map(
       (link) => (link as { brand_id: string }).brand_id,
@@ -612,7 +605,8 @@ export async function insertAiDraftVersionAction(
     p_ai_generation_id: input.aiGenerationId,
     p_content_hash: contentHash,
   });
-  if (error) return fail(dbErrorMessage(error, "Gagal menyimpan versi AI."));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal menyimpan versi AI.", AI_TABLES_UNAVAILABLE_ID));
   const result = asRpcResult(data);
   if (!result?.ok) {
     return fail(result?.message ?? "Gagal menyimpan versi AI.", { code: result?.code });
@@ -668,7 +662,8 @@ export async function saveAiSettingsAction(
     },
     { onConflict: "workspace_id,key" },
   );
-  if (error) return fail(dbErrorMessage(error, "Gagal menyimpan pengaturan AI."));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal menyimpan pengaturan AI.", AI_TABLES_UNAVAILABLE_ID));
   revalidatePath("/ai");
   return ok("Pengaturan AI disimpan.");
 }
@@ -699,7 +694,8 @@ export async function cleanupAiGenerationsAction(
   const { data, error } = await supabase.rpc("cleanup_ai_generations", {
     p_workspace_id: workspaceId,
   });
-  if (error) return fail(dbErrorMessage(error, "Gagal membersihkan log AI."));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal membersihkan log AI.", AI_TABLES_UNAVAILABLE_ID));
   const deleted = typeof data === "number" ? data : 0;
   revalidatePath("/ai");
   return ok(

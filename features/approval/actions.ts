@@ -17,7 +17,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { dbErrorMessage } from "@/lib/db-errors";
+import { requireUser } from "@/lib/action-helpers";
 import { SUPABASE_NOT_CONFIGURED_ID } from "@/lib/env";
 import { can } from "@/lib/permissions";
 import type { WorkspaceRole } from "@/lib/permissions";
@@ -52,29 +53,6 @@ const fail = (message: string, extra?: Partial<ApprovalActionResult>): ApprovalA
   message,
   ...extra,
 });
-
-function isMissingTableMessage(message: string): boolean {
-  return /Could not find the table|does not exist|42P01|PGRST205|Could not find the function/i.test(
-    message,
-  );
-}
-
-function dbErrorMessage(error: { message?: string } | null, fallback: string): string {
-  const message = error?.message ?? fallback;
-  if (isMissingTableMessage(message)) return PLANNING_TABLES_UNAVAILABLE_ID;
-  // S-4: jangan bocorkan pesan database mentah ke UI; detail hanya ke log server.
-  if (error?.message) console.error("[db]", fallback, error.message);
-  return fallback;
-}
-
-async function requireUser() {
-  const supabase = await getSupabaseServerClient();
-  if (!supabase) return { supabase: null, user: null };
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  return { supabase, user };
-}
 
 async function requireRole(workspaceId: string, userId: string): Promise<WorkspaceRole | null> {
   const role = await getCallerRole(workspaceId, userId);
@@ -134,7 +112,8 @@ export async function submitForApprovalAction(
     p_content_version_id: parsed.data.contentVersionId,
     p_placement_version_id: parsed.data.placementVersionId || null,
   });
-  if (error) return fail(dbErrorMessage(error, "Gagal mengajukan approval"));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal mengajukan approval", PLANNING_TABLES_UNAVAILABLE_ID));
   const result = rpcResult(data);
   if (!result?.ok) return fail(result?.message ?? "Gagal mengajukan approval.");
   revalidateApproval();
@@ -171,7 +150,8 @@ export async function decideApprovalAction(
     p_decision: parsed.data.decision,
     p_comment: parsed.data.comment || null,
   });
-  if (error) return fail(dbErrorMessage(error, "Gagal mencatat keputusan"));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal mencatat keputusan", PLANNING_TABLES_UNAVAILABLE_ID));
   const result = rpcResult(data);
   if (!result?.ok) return fail(result?.message ?? "Gagal mencatat keputusan.");
   revalidateApproval();
@@ -208,7 +188,10 @@ export async function submitClientReviewAction(
     p_content_item_id: parsed.data.contentItemId,
     p_content_version_id: parsed.data.contentVersionId,
   });
-  if (error) return fail(dbErrorMessage(error, "Gagal mengajukan client review"));
+  if (error)
+    return fail(
+      dbErrorMessage(error, "Gagal mengajukan client review", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   const result = rpcResult(data);
   if (!result?.ok) return fail(result?.message ?? "Gagal mengajukan client review.");
   revalidateApproval();
@@ -274,7 +257,10 @@ export async function assignWorkflowStepAction(
     p_assignee_role: parsed.data.assigneeRole,
     p_assignee_user_id: parsed.data.assigneeUserId,
   });
-  if (error) return fail(dbErrorMessage(error, "Gagal menyimpan penugasan step"));
+  if (error)
+    return fail(
+      dbErrorMessage(error, "Gagal menyimpan penugasan step", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   const result = rpcResult(data);
   if (!result?.ok) return fail(result?.message ?? "Gagal menyimpan penugasan step");
   revalidateApproval();
@@ -393,7 +379,10 @@ export async function updateApprovalSettingsAction(
   const { error } = await supabase
     .from("workspace_settings")
     .upsert(rows, { onConflict: "workspace_id,key" });
-  if (error) return fail(dbErrorMessage(error, "Gagal menyimpan pengaturan approval"));
+  if (error)
+    return fail(
+      dbErrorMessage(error, "Gagal menyimpan pengaturan approval", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   const afterSettings: Record<string, unknown> = { ...beforeSettings };
   for (const row of rows) afterSettings[row.key] = row.value_json;
   await logActivity(supabase, {
@@ -429,7 +418,8 @@ export async function clientCommentAction(
     p_share_id: parsed.data.shareId,
     p_body: parsed.data.body,
   });
-  if (error) return fail(dbErrorMessage(error, "Gagal mengirim komentar"));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal mengirim komentar", PLANNING_TABLES_UNAVAILABLE_ID));
   const result = rpcResult(data);
   if (!result?.ok) return fail(result?.message ?? "Gagal mengirim komentar.");
   revalidateApproval();
@@ -459,7 +449,10 @@ export async function cancelApprovalRequestAction(
   const { data, error } = await supabase.rpc("cancel_approval_request", {
     p_request_id: parsed.data.requestId,
   });
-  if (error) return fail(dbErrorMessage(error, "Gagal membatalkan request approval"));
+  if (error)
+    return fail(
+      dbErrorMessage(error, "Gagal membatalkan request approval", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   const result = data as ApprovalRpcResult | null;
   if (!result?.ok) return fail(result?.message ?? "Gagal membatalkan request approval");
   revalidateApproval();
@@ -483,7 +476,8 @@ export async function remindApprovalRequestAction(
   const { data, error } = await supabase.rpc("remind_approval_request", {
     p_request_id: parsed.data.requestId,
   });
-  if (error) return fail(dbErrorMessage(error, "Gagal mengirim pengingat"));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal mengirim pengingat", PLANNING_TABLES_UNAVAILABLE_ID));
   const result = data as ApprovalRpcResult | null;
   if (!result?.ok) return fail(result?.message ?? "Gagal mengirim pengingat");
   revalidateApproval();

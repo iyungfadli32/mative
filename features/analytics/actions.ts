@@ -12,6 +12,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { dbErrorMessage } from "@/lib/db-errors";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { SUPABASE_NOT_CONFIGURED_ID } from "@/lib/env";
@@ -34,22 +35,6 @@ const fail = (message: string, extra?: Partial<AnalyticsActionResult>): Analytic
   message,
   ...extra,
 });
-
-function isMissingTableMessage(message: string): boolean {
-  // Kolom hilang ("column x.y does not exist") bukan tabel hilang.
-  if (/^column\s/i.test(message)) return false;
-  return /Could not find the table|Could not find the function|does not exist|42P01|PGRST205/i.test(
-    message,
-  );
-}
-
-function dbErrorMessage(error: { message?: string } | null, fallback: string): string {
-  const message = error?.message ?? fallback;
-  if (isMissingTableMessage(message)) return ANALYTICS_TABLES_UNAVAILABLE_ID;
-  // S-4: jangan bocorkan pesan database mentah ke UI; detail hanya ke log server.
-  if (error?.message) console.error("[db]", fallback, error.message);
-  return fallback;
-}
 
 function asRpcResult(data: unknown): ImportRpcResult | null {
   if (!data || typeof data !== "object") return null;
@@ -98,7 +83,15 @@ async function resolveSubjectBrands(
       .from("content_placements")
       .select("id, content_items!inner(workspace_id, brand_id)")
       .in("id", ids);
-    if (error) return { ok: false, message: dbErrorMessage(error, "Gagal memeriksa placement.") };
+    if (error)
+      return {
+        ok: false,
+        message: dbErrorMessage(
+          error,
+          "Gagal memeriksa placement.",
+          ANALYTICS_TABLES_UNAVAILABLE_ID,
+        ),
+      };
     for (const p of (data ?? []) as unknown as Array<{
       id: string;
       content_items: { workspace_id: string; brand_id: string };
@@ -123,7 +116,11 @@ async function resolveSubjectBrands(
       .from("content_items")
       .select("id, workspace_id, brand_id")
       .in("id", ids);
-    if (error) return { ok: false, message: dbErrorMessage(error, "Gagal memeriksa konten.") };
+    if (error)
+      return {
+        ok: false,
+        message: dbErrorMessage(error, "Gagal memeriksa konten.", ANALYTICS_TABLES_UNAVAILABLE_ID),
+      };
     for (const it of (data ?? []) as Array<{
       id: string;
       workspace_id: string;
@@ -148,7 +145,14 @@ async function resolveSubjectBrands(
       .select("id, workspace_id, content_placements!inner(content_items!inner(brand_id))")
       .in("id", ids);
     if (error) {
-      return { ok: false, message: dbErrorMessage(error, "Gagal memeriksa postingan terbit.") };
+      return {
+        ok: false,
+        message: dbErrorMessage(
+          error,
+          "Gagal memeriksa postingan terbit.",
+          ANALYTICS_TABLES_UNAVAILABLE_ID,
+        ),
+      };
     }
     for (const pp of (data ?? []) as unknown as Array<{
       id: string;
@@ -221,7 +225,10 @@ export async function importAnalyticsCsvCore(
       source_notes: r.sourceNotes,
     })),
   });
-  if (error) return fail(dbErrorMessage(error, "Gagal mengimpor analytics."));
+  if (error)
+    return fail(
+      dbErrorMessage(error, "Gagal mengimpor analytics.", ANALYTICS_TABLES_UNAVAILABLE_ID),
+    );
   const result = asRpcResult(data);
   if (!result?.ok) {
     return fail(result?.message ?? "Gagal mengimpor analytics.", { code: result?.code });

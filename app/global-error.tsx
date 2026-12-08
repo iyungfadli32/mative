@@ -31,7 +31,10 @@ export default function GlobalError({
             onClick={() => reset()}
             style={{
               borderRadius: 10,
-              background: "#0f766e",
+              // Nilai token --mt-teal-700 (#087f76, (h) R-2): global-error
+              // me-render <html>/<body> sendiri tanpa root layout, jadi
+              // var(--mt-teal-700) TIDAK tersedia di sini — pakai nilainya.
+              background: "#087f76",
               color: "#fff",
               padding: "8px 16px",
               border: "none",

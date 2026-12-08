@@ -14,7 +14,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { dbErrorMessage } from "@/lib/db-errors";
+import { requireUser } from "@/lib/action-helpers";
 import { SUPABASE_NOT_CONFIGURED_ID } from "@/lib/env";
 import { brandInScope, can, canInvite } from "@/lib/permissions";
 import type { WorkspaceRole } from "@/lib/permissions";
@@ -61,29 +62,6 @@ const fail = (message: string, extra?: Partial<CampaignActionResult>): CampaignA
   message,
   ...extra,
 });
-
-function isMissingTableMessage(message: string): boolean {
-  return /Could not find the table|does not exist|42P01|PGRST205|Could not find the function/i.test(
-    message,
-  );
-}
-
-function dbErrorMessage(error: { message?: string } | null, fallback: string): string {
-  const message = error?.message ?? fallback;
-  if (isMissingTableMessage(message)) return PLANNING_TABLES_UNAVAILABLE_ID;
-  // S-4: jangan bocorkan pesan database mentah ke UI; detail hanya ke log server.
-  if (error?.message) console.error("[db]", fallback, error.message);
-  return fallback;
-}
-
-async function requireUser() {
-  const supabase = await getSupabaseServerClient();
-  if (!supabase) return { supabase: null, user: null };
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  return { supabase, user };
-}
 
 async function requireRole(workspaceId: string, userId: string): Promise<WorkspaceRole | null> {
   const role = await getCallerRole(workspaceId, userId);
@@ -198,14 +176,18 @@ export async function updateCampaignAction(
       target_metrics: targetMetrics,
     })
     .eq("id", parsed.data.campaignId);
-  if (error) return fail(dbErrorMessage(error, "Gagal mengubah campaign"));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal mengubah campaign", PLANNING_TABLES_UNAVAILABLE_ID));
   // Ganti tautan brand (tautan brand di luar scope pemanggil TIDAK ikut
   // terhapus — RLS melindunginya; batas jujur ADR-0011 §2, dicatat di laporan).
   const { error: deleteError } = await supabase
     .from("campaign_brands")
     .delete()
     .eq("campaign_id", parsed.data.campaignId);
-  if (deleteError) return fail(dbErrorMessage(deleteError, "Gagal mengganti brand campaign"));
+  if (deleteError)
+    return fail(
+      dbErrorMessage(deleteError, "Gagal mengganti brand campaign", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   if (parsed.data.brandIds.length > 0) {
     const { error: linkError } = await supabase.from("campaign_brands").insert(
       parsed.data.brandIds.map((brandId) => ({
@@ -213,7 +195,10 @@ export async function updateCampaignAction(
         brand_id: brandId,
       })),
     );
-    if (linkError) return fail(dbErrorMessage(linkError, "Gagal menautkan brand campaign"));
+    if (linkError)
+      return fail(
+        dbErrorMessage(linkError, "Gagal menautkan brand campaign", PLANNING_TABLES_UNAVAILABLE_ID),
+      );
   }
   await logActivity(supabase, {
     workspaceId: parsed.data.workspaceId,
@@ -269,7 +254,10 @@ export async function transitionCampaignAction(
     .from("campaigns")
     .update({ status: parsed.data.toStatus })
     .eq("id", parsed.data.campaignId);
-  if (error) return fail(dbErrorMessage(error, "Gagal mengubah status campaign"));
+  if (error)
+    return fail(
+      dbErrorMessage(error, "Gagal mengubah status campaign", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   await logActivity(supabase, {
     workspaceId: parsed.data.workspaceId,
     actorUserId: user.id,
@@ -317,7 +305,8 @@ export async function linkCampaignContentAction(
     .from("content_items")
     .update({ campaign_id: campaignId })
     .eq("id", contentItemId);
-  if (error) return fail(dbErrorMessage(error, "Gagal menautkan konten"));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal menautkan konten", PLANNING_TABLES_UNAVAILABLE_ID));
   revalidateCampaign(campaignId);
   return ok("Konten ditautkan ke campaign.", { campaignId });
 }
@@ -349,7 +338,8 @@ export async function unlinkCampaignContentAction(
     .from("content_items")
     .update({ campaign_id: null })
     .eq("id", contentItemId);
-  if (error) return fail(dbErrorMessage(error, "Gagal melepas konten"));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal melepas konten", PLANNING_TABLES_UNAVAILABLE_ID));
   revalidateCampaign(campaignId);
   return ok("Konten dilepas dari campaign.", { campaignId });
 }
@@ -376,7 +366,7 @@ export async function linkCampaignBrandAction(
     .insert({ campaign_id: campaignId, brand_id: brandId });
   if (error) {
     if (error.code === "23505") return ok("Brand sudah terhubung ke campaign ini.");
-    return fail(dbErrorMessage(error, "Gagal menautkan brand"));
+    return fail(dbErrorMessage(error, "Gagal menautkan brand", PLANNING_TABLES_UNAVAILABLE_ID));
   }
   revalidateCampaign(campaignId);
   return ok("Brand ditautkan ke campaign.", { campaignId });
@@ -429,14 +419,18 @@ export async function saveCampaignAsTemplateAction(
     })
     .select("id")
     .single();
-  if (error) return fail(dbErrorMessage(error, "Gagal menyimpan template"));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal menyimpan template", PLANNING_TABLES_UNAVAILABLE_ID));
   if (parsed.data.brandIds.length > 0) {
     const { error: linkError } = await supabase
       .from("campaign_template_brands")
       .insert(
         parsed.data.brandIds.map((brandId) => ({ template_id: template.id, brand_id: brandId })),
       );
-    if (linkError) return fail(dbErrorMessage(linkError, "Gagal menautkan brand template"));
+    if (linkError)
+      return fail(
+        dbErrorMessage(linkError, "Gagal menautkan brand template", PLANNING_TABLES_UNAVAILABLE_ID),
+      );
   }
   revalidatePath("/template");
   return ok("Template campaign disimpan.");
@@ -500,12 +494,18 @@ export async function createCampaignFromTemplateAction(
     })
     .select("id")
     .single();
-  if (error) return fail(dbErrorMessage(error, "Gagal membuat campaign dari template"));
+  if (error)
+    return fail(
+      dbErrorMessage(error, "Gagal membuat campaign dari template", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   if (brandIds.length > 0) {
     const { error: linkError } = await supabase
       .from("campaign_brands")
       .insert(brandIds.map((brandId) => ({ campaign_id: campaign.id, brand_id: brandId })));
-    if (linkError) return fail(dbErrorMessage(linkError, "Gagal menautkan brand campaign"));
+    if (linkError)
+      return fail(
+        dbErrorMessage(linkError, "Gagal menautkan brand campaign", PLANNING_TABLES_UNAVAILABLE_ID),
+      );
   }
   revalidateCampaign(campaign.id);
   return ok("Campaign dibuat dari template.", { campaignId: campaign.id });
@@ -554,7 +554,9 @@ export async function saveContentAsTemplateAction(
       .eq("id", parsed.data.sourceContentItemId)
       .single();
     if (itemError) {
-      return fail(dbErrorMessage(itemError, "Gagal membaca konten sumber"));
+      return fail(
+        dbErrorMessage(itemError, "Gagal membaca konten sumber", PLANNING_TABLES_UNAVAILABLE_ID),
+      );
     }
     if (!item || item.workspace_id !== parsed.data.workspaceId) {
       return fail("Konten sumber tidak ditemukan di workspace ini (atau di luar scope Anda).");
@@ -567,7 +569,13 @@ export async function saveContentAsTemplateAction(
       .limit(1)
       .maybeSingle();
     if (versionError) {
-      return fail(dbErrorMessage(versionError, "Gagal membaca versi terbaru konten sumber"));
+      return fail(
+        dbErrorMessage(
+          versionError,
+          "Gagal membaca versi terbaru konten sumber",
+          PLANNING_TABLES_UNAVAILABLE_ID,
+        ),
+      );
     }
     title = item.title;
     brandId = item.brand_id;
@@ -607,7 +615,10 @@ export async function saveContentAsTemplateAction(
     })
     .select("id")
     .single();
-  if (error) return fail(dbErrorMessage(error, "Gagal menyimpan template konten"));
+  if (error)
+    return fail(
+      dbErrorMessage(error, "Gagal menyimpan template konten", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   if (placementChannels.length > 0) {
     const { error: linkError } = await supabase.from("content_template_placements").insert(
       placementChannels.map((p) => ({
@@ -616,7 +627,14 @@ export async function saveContentAsTemplateAction(
         platform_format: p.format || null,
       })),
     );
-    if (linkError) return fail(dbErrorMessage(linkError, "Gagal menyimpan channel template"));
+    if (linkError)
+      return fail(
+        dbErrorMessage(
+          linkError,
+          "Gagal menyimpan channel template",
+          PLANNING_TABLES_UNAVAILABLE_ID,
+        ),
+      );
   }
   revalidatePath("/template");
   return ok("Template konten disimpan.");
@@ -666,7 +684,9 @@ export async function createContentFromTemplateAction(
     p_timezone: workspaceTz,
   });
   if (error) {
-    return fail(dbErrorMessage(error, "Konten gagal dibuat dari template."));
+    return fail(
+      dbErrorMessage(error, "Konten gagal dibuat dari template.", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   }
   if (!result || result.ok !== true) {
     return fail(result?.message ?? "Konten gagal dibuat dari template.");
@@ -697,7 +717,10 @@ export async function deleteContentTemplateAction(
     .delete()
     .eq("id", templateId)
     .eq("workspace_id", workspaceId);
-  if (error) return fail(dbErrorMessage(error, "Template konten gagal dihapus."));
+  if (error)
+    return fail(
+      dbErrorMessage(error, "Template konten gagal dihapus.", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   revalidatePath("/template");
   return ok("Template konten dihapus.");
 }
@@ -723,7 +746,10 @@ export async function deleteCampaignTemplateAction(
     .delete()
     .eq("id", templateId)
     .eq("workspace_id", workspaceId);
-  if (error) return fail(dbErrorMessage(error, "Template campaign gagal dihapus."));
+  if (error)
+    return fail(
+      dbErrorMessage(error, "Template campaign gagal dihapus.", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   revalidatePath("/template");
   return ok("Template campaign dihapus.");
 }
@@ -1063,7 +1089,10 @@ export async function setMemberBrandScopeAction(
     .eq("workspace_id", parsed.data.workspaceId)
     .eq("user_id", parsed.data.memberUserId)
     .eq("membership_status", "active");
-  if (error) return fail(dbErrorMessage(error, "Gagal mengatur brand scope"));
+  if (error)
+    return fail(
+      dbErrorMessage(error, "Gagal mengatur brand scope", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   revalidatePath("/pengaturan/anggota");
   return ok(
     parsed.data.brandScope === null

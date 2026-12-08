@@ -2,18 +2,21 @@
  * Badge status publishing — features/publishing/components/StatusBadge.tsx (P6-04).
  * Label HARFIAH 9 status Dok 08 §6 (tidak ada sinonim: "Scheduled locally"
  * tidak pernah tampil sebagai "Scheduled (provider)").
+ * Warna HANYA lewat token --mt-* ((h) R-2); varian dark dihapus ((h) R-1)
+ * karena mode gelap tidak didukung — badge tidak boleh berubah gelap
+ * sementara seluruh halaman tetap terang.
  */
 import { publishingStatusLabel } from "../utils";
 
 const BADGE_STYLES: Record<string, string> = {
   draft: "bg-[var(--mt-surface-muted)] text-[var(--mt-text-muted)]",
-  ready: "bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200",
-  scheduled_locally: "bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200",
-  sending: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200",
-  uploaded_or_draft_created: "bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-200",
-  published: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200",
-  failed: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200",
-  needs_manual_action: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200",
+  ready: "bg-[var(--mt-blue-100)] text-[var(--mt-blue-800)]",
+  scheduled_locally: "bg-[var(--mt-blue-100)] text-[var(--mt-blue-800)]",
+  sending: "bg-[var(--mt-amber-100)] text-[var(--mt-amber-800)]",
+  uploaded_or_draft_created: "bg-[var(--mt-indigo-100)] text-[var(--mt-indigo-800)]",
+  published: "bg-[var(--mt-mint-100)] text-[var(--mt-teal-800)]",
+  failed: "bg-[var(--mt-rose-100)] text-[var(--mt-rose-700)]",
+  needs_manual_action: "bg-[var(--mt-amber-100)] text-[var(--mt-amber-800)]",
   cancelled: "bg-[var(--mt-surface-muted)] text-[var(--mt-text-muted)]",
 };
 

@@ -7,6 +7,7 @@
  */
 import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isMissingTable } from "@/lib/db-errors"; // (i) R-1: klasifikasi galat terpusat
 import type { PlanningFilters } from "./search";
 import { applyContentFilters, matchesContentSearch } from "./search";
 import type {
@@ -52,15 +53,6 @@ const CONTENT_STATUS_EVENT_COLUMNS =
   "id, content_item_id, from_status, to_status, kind, actor_user_id, reason, occurred_at, created_at";
 const TAG_COLUMNS = "id, workspace_id, name, slug, color_token, created_at, updated_at";
 
-function isMissingTable(error: { code?: string; message?: string } | null): boolean {
-  if (!error) return false;
-  return (
-    error.code === "42P01" ||
-    error.code === "PGRST205" ||
-    /Could not find the table|does not exist|relation .* does not exist/i.test(error.message ?? "")
-  );
-}
-
 async function runQuery<T>(
   query: PromiseLike<{ data: T | null; error: { code?: string; message?: string } | null }>,
   empty: T,
@@ -80,7 +72,8 @@ async function runQuery<T>(
     return {
       data: empty,
       error: message,
-      unavailable: /does not exist|Could not find/i.test(message),
+      // (i) R-1: klasifikasi terpusat — kolom hilang bukan tabel hilang.
+      unavailable: isMissingTable(e),
     };
   }
 }

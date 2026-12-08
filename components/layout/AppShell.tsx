@@ -38,6 +38,14 @@ export function AppShell({
 
   return (
     <div className="flex h-dvh overflow-hidden bg-[var(--mt-canvas)]">
+      {/* (h) R-1: skip link — tautan pertama yang bisa difokuskan; muncul
+          saat difokuskan keyboard, lalu melompat ke <main id="konten-utama">. */}
+      <a
+        href="#konten-utama"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-[var(--mt-surface)] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-[var(--mt-text)] focus:shadow-lg"
+      >
+        Lewati ke konten
+      </a>
       <AppSidebar
         collapsed={collapsed}
         onToggleCollapse={() => setCollapsed((v) => !v)}
@@ -60,7 +68,11 @@ export function AppShell({
             diakses.
           </div>
         ) : null}
-        <main className="flex-1 overflow-y-auto px-4 pb-24 pt-4 md:px-6 md:pb-8 md:pt-6">
+        <main
+          id="konten-utama"
+          tabIndex={-1}
+          className="flex-1 overflow-y-auto px-4 pb-24 pt-4 md:px-6 md:pb-8 md:pt-6"
+        >
           {children}
         </main>
       </div>

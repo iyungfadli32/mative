@@ -20,6 +20,8 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
+import { dbErrorMessage } from "@/lib/db-errors";
+import { requireUser } from "@/lib/action-helpers";
 import { revalidatePath } from "next/cache";
 import { getSupabaseAdminClient, getSupabaseServerClient } from "@/lib/supabase/server";
 import { SUPABASE_NOT_CONFIGURED_ID } from "@/lib/env";
@@ -119,29 +121,6 @@ const fail = (
   message,
   ...extra,
 });
-
-function isMissingTableMessage(message: string): boolean {
-  return /Could not find the table|does not exist|42P01|PGRST205|Could not find the function/i.test(
-    message,
-  );
-}
-
-function dbErrorMessage(error: { message?: string } | null, fallback: string): string {
-  const message = error?.message ?? fallback;
-  if (isMissingTableMessage(message)) return PLANNING_TABLES_UNAVAILABLE_ID;
-  // S-4: jangan bocorkan pesan database mentah ke UI; detail hanya ke log server.
-  if (error?.message) console.error("[db]", fallback, error.message);
-  return fallback;
-}
-
-async function requireUser() {
-  const supabase = await getSupabaseServerClient();
-  if (!supabase) return { supabase: null, user: null };
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  return { supabase, user };
-}
 
 async function requireRole(workspaceId: string, userId: string): Promise<WorkspaceRole | null> {
   const role = await getCallerRole(workspaceId, userId);
@@ -270,7 +249,8 @@ export async function createTaskAction(
     p_estimate_minutes: parsed.data.estimateMinutes,
     p_checklist: parsed.data.checklist.map((title, i) => ({ title, sort_order: i })),
   });
-  if (error) return fail(dbErrorMessage(error, "Gagal membuat task"));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal membuat task", PLANNING_TABLES_UNAVAILABLE_ID));
   const result = data as { ok: boolean; message?: string; task_id?: string } | null;
   if (!result?.ok) return fail(result?.message ?? "Gagal membuat task.");
   revalidateProduction();
@@ -307,7 +287,10 @@ export async function transitionTaskAction(
     p_task_id: parsed.data.taskId,
     p_new_status: parsed.data.toStatus,
   });
-  if (error) return fail(dbErrorMessage(error, "Gagal mengubah status task"));
+  if (error)
+    return fail(
+      dbErrorMessage(error, "Gagal mengubah status task", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   const result = data as { ok: boolean; message?: string } | null;
   if (!result?.ok) return fail(result?.message ?? "Gagal mengubah status task.");
   revalidateProduction();
@@ -350,7 +333,10 @@ export async function addChecklistItemAction(
     insertError = insertedError;
     if (!insertError || insertError.code !== "23505") break;
   }
-  if (insertError) return fail(dbErrorMessage(insertError, "Gagal menambah item checklist"));
+  if (insertError)
+    return fail(
+      dbErrorMessage(insertError, "Gagal menambah item checklist", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   revalidateProduction();
   return ok("Item checklist ditambahkan.", { taskId: parsed.data.taskId });
 }
@@ -384,7 +370,8 @@ export async function toggleChecklistItemAction(
     .eq("id", parsed.data.checklistItemId)
     .eq("task_id", parsed.data.taskId)
     .select("id");
-  if (error) return fail(dbErrorMessage(error, "Gagal mengubah checklist"));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal mengubah checklist", PLANNING_TABLES_UNAVAILABLE_ID));
   if (!data || data.length === 0)
     return fail("Tidak ada perubahan — Anda tidak berhak atau item tidak ditemukan.");
   revalidateProduction();
@@ -456,7 +443,8 @@ export async function updateTaskAction(
     .eq("id", parsed.data.taskId)
     .eq("workspace_id", parsed.data.workspaceId)
     .select("id");
-  if (error) return fail(dbErrorMessage(error, "Gagal mengubah task"));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal mengubah task", PLANNING_TABLES_UNAVAILABLE_ID));
   if (!data || data.length === 0)
     return fail("Tidak ada perubahan — Anda tidak berhak atau item tidak ditemukan.");
   // Jejak audit best-effort: gagal log tidak boleh menggagalkan aksi utama.
@@ -504,7 +492,10 @@ export async function updateChecklistItemAction(
     .eq("id", parsed.data.checklistItemId)
     .eq("task_id", parsed.data.taskId)
     .select("id");
-  if (error) return fail(dbErrorMessage(error, "Gagal mengubah item checklist"));
+  if (error)
+    return fail(
+      dbErrorMessage(error, "Gagal mengubah item checklist", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   if (!data || data.length === 0)
     return fail("Tidak ada perubahan — Anda tidak berhak atau item tidak ditemukan.");
   revalidateProduction();
@@ -534,7 +525,10 @@ export async function deleteChecklistItemAction(
     .eq("id", parsed.data.checklistItemId)
     .eq("task_id", parsed.data.taskId)
     .select("id");
-  if (error) return fail(dbErrorMessage(error, "Gagal menghapus item checklist"));
+  if (error)
+    return fail(
+      dbErrorMessage(error, "Gagal menghapus item checklist", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   if (!data || data.length === 0)
     return fail("Tidak ada perubahan — Anda tidak berhak atau item tidak ditemukan.");
   revalidateProduction();
@@ -608,7 +602,14 @@ export async function ensureDefaultBriefTemplate(
         template: (raced?.[0] as BriefTemplate | undefined) ?? null,
       };
     }
-    return { ok: false, message: dbErrorMessage(error, "Gagal membuat template default") };
+    return {
+      ok: false,
+      message: dbErrorMessage(
+        error,
+        "Gagal membuat template default",
+        PLANNING_TABLES_UNAVAILABLE_ID,
+      ),
+    };
   }
   return {
     ok: true,
@@ -652,7 +653,8 @@ export async function createBriefTemplateAction(
     })
     .select("id")
     .single();
-  if (error) return fail(dbErrorMessage(error, "Gagal membuat template"));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal membuat template", PLANNING_TABLES_UNAVAILABLE_ID));
   revalidateProduction();
   return ok("Template brief dibuat.", { templateId: (data as { id: string } | null)?.id });
 }
@@ -692,7 +694,8 @@ export async function updateBriefTemplateAction(
     })
     .eq("id", parsed.data.templateId)
     .eq("workspace_id", parsed.data.workspaceId);
-  if (error) return fail(dbErrorMessage(error, "Gagal mengubah template"));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal mengubah template", PLANNING_TABLES_UNAVAILABLE_ID));
   revalidateProduction();
   return ok("Template brief diubah.", { templateId: parsed.data.templateId });
 }
@@ -800,7 +803,8 @@ export async function updateBriefAction(
     p_change_summary: parsed.data.changeSummary,
     p_base_version: baseVersion,
   });
-  if (error) return fail(dbErrorMessage(error, "Gagal menyimpan brief"));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal menyimpan brief", PLANNING_TABLES_UNAVAILABLE_ID));
   const result = data as { ok: boolean; message?: string; version_number?: number } | null;
   if (!result?.ok) return fail(result?.message ?? "Gagal menyimpan brief.");
   revalidateProduction();
@@ -850,7 +854,8 @@ export async function updateScriptAction(
     p_change_summary: changeSummary,
     p_base_version: baseVersion,
   });
-  if (error) return fail(dbErrorMessage(error, "Gagal menyimpan script"));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal menyimpan script", PLANNING_TABLES_UNAVAILABLE_ID));
   const result = data as { ok: boolean; message?: string; version_number?: number } | null;
   if (!result?.ok) return fail(result?.message ?? "Gagal menyimpan script.");
   revalidateProduction();
@@ -925,7 +930,11 @@ export async function prepareAssetUploadAction(input: {
     uploaded_by: user.id,
     processing_status: "uploading",
   });
-  if (rowError) return { ok: false, message: dbErrorMessage(rowError, "Gagal mencatat aset") };
+  if (rowError)
+    return {
+      ok: false,
+      message: dbErrorMessage(rowError, "Gagal mencatat aset", PLANNING_TABLES_UNAVAILABLE_ID),
+    };
   const { data: signed, error: signError } = await admin.storage
     .from(ASSET_BUCKET)
     .createSignedUploadUrl(objectKey);
@@ -1014,7 +1023,10 @@ export async function moveAttachmentAction(input: unknown): Promise<ProductionAc
     .eq("content_item_id", parsed.data.contentItemId)
     .order("sort_order", { ascending: true })
     .order("created_at", { ascending: true });
-  if (linksError) return fail(dbErrorMessage(linksError, "Gagal memuat lampiran"));
+  if (linksError)
+    return fail(
+      dbErrorMessage(linksError, "Gagal memuat lampiran", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   const index = (links ?? []).findIndex((link) => link.id === parsed.data.linkId);
   if (index < 0) return fail("Lampiran tidak ditemukan.");
   const neighborIndex = parsed.data.direction === "up" ? index - 1 : index + 1;
@@ -1030,7 +1042,10 @@ export async function moveAttachmentAction(input: unknown): Promise<ProductionAc
     p_link_a: parsed.data.linkId,
     p_link_b: neighbor.id,
   });
-  if (swapError) return fail(dbErrorMessage(swapError, "Gagal memindahkan lampiran"));
+  if (swapError)
+    return fail(
+      dbErrorMessage(swapError, "Gagal memindahkan lampiran", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   revalidateProduction();
   return ok("Lampiran dipindahkan.", { contentItemId: parsed.data.contentItemId });
 }
@@ -1118,7 +1133,9 @@ export async function confirmAssetUploadAction(input: {
     uploaded_by: user.id,
   });
   if (versionError && versionError.code !== "23505") {
-    return fail(dbErrorMessage(versionError, "Gagal mencatat versi aset"));
+    return fail(
+      dbErrorMessage(versionError, "Gagal mencatat versi aset", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   }
   const { error: readyError } = await supabase
     .from("assets")
@@ -1134,7 +1151,10 @@ export async function confirmAssetUploadAction(input: {
       updated_at: new Date().toISOString(),
     })
     .eq("id", parsed.data.assetId);
-  if (readyError) return fail(dbErrorMessage(readyError, "Gagal menandai aset siap"));
+  if (readyError)
+    return fail(
+      dbErrorMessage(readyError, "Gagal menandai aset siap", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   revalidateProduction();
   return ok("Aset diunggah.", { assetId: parsed.data.assetId });
 }
@@ -1173,7 +1193,13 @@ export async function prepareAssetRetryUploadAction(
     .eq("id", assetId)
     .eq("workspace_id", workspaceId);
   if (resetError) {
-    return fail(dbErrorMessage(resetError, "Gagal menyiapkan unggah ulang aset."));
+    return fail(
+      dbErrorMessage(
+        resetError,
+        "Gagal menyiapkan unggah ulang aset.",
+        PLANNING_TABLES_UNAVAILABLE_ID,
+      ),
+    );
   }
   const admin = getSupabaseAdminClient();
   if (!admin) {
@@ -1241,7 +1267,13 @@ export async function prepareAssetVersionUploadAction(
     .order("version_number", { ascending: false })
     .limit(1);
   if (latestError) {
-    return fail(dbErrorMessage(latestError, "Gagal memuat riwayat versi aset."));
+    return fail(
+      dbErrorMessage(
+        latestError,
+        "Gagal memuat riwayat versi aset.",
+        PLANNING_TABLES_UNAVAILABLE_ID,
+      ),
+    );
   }
   const versionNumber = (latest?.[0]?.version_number ?? 0) + 1;
   const objectKey =
@@ -1341,7 +1373,9 @@ export async function confirmAssetVersionUploadAction(
     if (versionError.code === "23505") {
       return fail("Versi ini sudah dikonfirmasi. Siapkan unggahan versi baru.");
     }
-    return fail(dbErrorMessage(versionError, "Gagal menyimpan versi aset."));
+    return fail(
+      dbErrorMessage(versionError, "Gagal menyimpan versi aset.", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   }
   const { error: updateError } = await supabase
     .from("assets")
@@ -1359,7 +1393,10 @@ export async function confirmAssetVersionUploadAction(
     })
     .eq("id", assetId)
     .eq("workspace_id", workspaceId);
-  if (updateError) return fail(dbErrorMessage(updateError, "Gagal mengaktifkan versi aset."));
+  if (updateError)
+    return fail(
+      dbErrorMessage(updateError, "Gagal mengaktifkan versi aset.", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   revalidateProduction();
   return {
     ok: true,
@@ -1395,7 +1432,10 @@ export async function restoreAssetVersionAction(
     p_asset_id: assetId,
     p_version_id: versionId,
   });
-  if (error) return fail(dbErrorMessage(error, "Gagal memulihkan versi aset."));
+  if (error)
+    return fail(
+      dbErrorMessage(error, "Gagal memulihkan versi aset.", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   const restored = data as { ok: boolean; version_number?: number; message?: string } | null;
   if (!restored?.ok) return fail(restored?.message ?? "Gagal memulihkan versi aset.");
   revalidateProduction();
@@ -1427,7 +1467,10 @@ export async function sweepStaleAssetUploadsAction(
     p_workspace_id: workspaceId,
     p_older_than_minutes: olderThanMinutes,
   });
-  if (error) return fail(dbErrorMessage(error, "Gagal membersihkan unggahan lama."));
+  if (error)
+    return fail(
+      dbErrorMessage(error, "Gagal membersihkan unggahan lama.", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   const swept = data as {
     ok: boolean;
     swept_count?: number;
@@ -1544,7 +1587,9 @@ export async function attachAssetAction(
   }
   if (attachError) {
     if (attachError.code === "23505") return fail("Aset ini sudah dilampirkan ke konten ini.");
-    return fail(dbErrorMessage(attachError, "Gagal melampirkan aset"));
+    return fail(
+      dbErrorMessage(attachError, "Gagal melampirkan aset", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   }
   revalidateProduction();
   return ok("Aset dilampirkan ke konten.", { assetId: parsed.data.assetId });
@@ -1570,7 +1615,8 @@ export async function detachAssetAction(
     .from("content_assets")
     .delete()
     .eq("id", parsed.data.contentAssetId);
-  if (error) return fail(dbErrorMessage(error, "Gagal melepas lampiran"));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal melepas lampiran", PLANNING_TABLES_UNAVAILABLE_ID));
   revalidateProduction();
   return ok("Lampiran dilepas (file aset tetap tersimpan di pustaka).");
 }
@@ -1595,7 +1641,10 @@ export async function deleteAssetAction(
     .select("id")
     .eq("asset_id", parsed.data.assetId)
     .limit(1);
-  if (linkError) return fail(dbErrorMessage(linkError, "Gagal memeriksa lampiran aset"));
+  if (linkError)
+    return fail(
+      dbErrorMessage(linkError, "Gagal memeriksa lampiran aset", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   if ((links ?? []).length > 0) {
     return fail("Aset masih dilampirkan ke konten — lepas dulu lampirannya sebelum menghapus.");
   }
@@ -1608,7 +1657,14 @@ export async function deleteAssetAction(
     .eq("logo_asset_id", parsed.data.assetId)
     .limit(1)
     .maybeSingle();
-  if (logoUse.error) return fail(dbErrorMessage(logoUse.error, "Gagal memeriksa pemakaian logo"));
+  if (logoUse.error)
+    return fail(
+      dbErrorMessage(
+        logoUse.error,
+        "Gagal memeriksa pemakaian logo",
+        PLANNING_TABLES_UNAVAILABLE_ID,
+      ),
+    );
   if (logoUse.data) {
     return fail(
       'Aset dipakai sebagai logo brand " + logoUse.data.name + " — ganti logo dulu sebelum menghapus.',
@@ -1633,7 +1689,8 @@ export async function deleteAssetAction(
     }
   }
   const { error } = await supabase.from("assets").delete().eq("id", parsed.data.assetId);
-  if (error) return fail(dbErrorMessage(error, "Gagal menghapus aset"));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal menghapus aset", PLANNING_TABLES_UNAVAILABLE_ID));
   revalidateProduction();
   return ok("Aset dihapus.");
 }
@@ -1692,7 +1749,8 @@ export async function createCommentAction(
     p_body: parsed.data.body,
     p_mentioned_user_ids: parsed.data.mentionedUserIds,
   });
-  if (error) return fail(dbErrorMessage(error, "Gagal mengirim komentar"));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal mengirim komentar", PLANNING_TABLES_UNAVAILABLE_ID));
   const result = data as { ok: boolean; message?: string; comment_id?: string } | null;
   if (!result?.ok) return fail(result?.message ?? "Gagal mengirim komentar.");
   revalidateProduction();
@@ -1723,7 +1781,10 @@ export async function updateCommentAction(
     .eq("id", parsed.data.commentId)
     .eq("workspace_id", parsed.data.workspaceId)
     .maybeSingle();
-  if (loadError) return fail(dbErrorMessage(loadError, "Gagal memeriksa komentar"));
+  if (loadError)
+    return fail(
+      dbErrorMessage(loadError, "Gagal memeriksa komentar", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   if (!existing || existing.deleted_at) return fail("Komentar tidak ditemukan.");
   if (existing.author_user_id !== user.id) {
     return fail("Hanya penulis yang boleh mengubah komentar ini.");
@@ -1744,7 +1805,8 @@ export async function updateCommentAction(
     .eq("id", parsed.data.commentId)
     .eq("workspace_id", parsed.data.workspaceId)
     .select("id");
-  if (error) return fail(dbErrorMessage(error, "Gagal mengubah komentar"));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal mengubah komentar", PLANNING_TABLES_UNAVAILABLE_ID));
   if (!data || data.length === 0)
     return fail("Tidak ada perubahan — Anda tidak berhak atau item tidak ditemukan.");
   revalidateProduction();
@@ -1774,7 +1836,10 @@ export async function deleteCommentAction(
     .eq("id", parsed.data.commentId)
     .eq("workspace_id", parsed.data.workspaceId)
     .maybeSingle();
-  if (loadError) return fail(dbErrorMessage(loadError, "Gagal memeriksa komentar"));
+  if (loadError)
+    return fail(
+      dbErrorMessage(loadError, "Gagal memeriksa komentar", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   if (!existing || existing.deleted_at) return fail("Komentar tidak ditemukan.");
   if (existing.author_user_id !== user.id) {
     return fail("Hanya penulis yang boleh menghapus komentar ini.");
@@ -1796,7 +1861,8 @@ export async function deleteCommentAction(
     .eq("id", parsed.data.commentId)
     .eq("workspace_id", parsed.data.workspaceId)
     .select("id");
-  if (error) return fail(dbErrorMessage(error, "Gagal menghapus komentar"));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal menghapus komentar", PLANNING_TABLES_UNAVAILABLE_ID));
   if (!data || data.length === 0)
     return fail("Tidak ada perubahan — Anda tidak berhak atau item tidak ditemukan.");
   revalidateProduction();
@@ -1833,7 +1899,8 @@ export async function restoreVersionAction(
     p_content_item_id: parsed.data.contentItemId,
     p_version_number: parsed.data.versionNumber,
   });
-  if (error) return fail(dbErrorMessage(error, "Gagal memulihkan versi"));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal memulihkan versi", PLANNING_TABLES_UNAVAILABLE_ID));
   const result = data as {
     ok: boolean;
     message?: string;
@@ -1878,7 +1945,10 @@ export async function toggleClientCommentsAction(
     },
     { onConflict: "workspace_id,key" },
   );
-  if (error) return fail(dbErrorMessage(error, "Gagal menyimpan pengaturan"));
+  if (error)
+    return fail(
+      dbErrorMessage(error, "Gagal menyimpan pengaturan", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
   revalidateProduction();
   return ok(
     allowed

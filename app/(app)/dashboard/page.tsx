@@ -52,6 +52,17 @@ export default async function DashboardPage({
   let kpis = EMPTY_KPIS;
   let queryError: string | null = null;
   const supabase = await getSupabaseServerClient();
+  // (h) R-3: sapaan memakai nama tampilan bila ada; email hanya fallback
+  // bila profil tidak ada / namanya kosong (jangan tampilkan "—").
+  let displayName: string | null = null;
+  if (supabase && user) {
+    const { data } = await supabase
+      .from("profiles")
+      .select("display_name")
+      .eq("id", user.id)
+      .maybeSingle();
+    if (data?.display_name) displayName = data.display_name;
+  }
   if (supabase && active) {
     kpis = await getDashboardKpis(supabase, active.workspace.id);
   }
@@ -109,7 +120,7 @@ export default async function DashboardPage({
           <p className="mt-1 text-sm text-[var(--mt-text-muted)]">
             {formatDateOnly(new Date().toISOString())} · {timezoneLabel()} ·{" "}
             {user
-              ? `Halo, ${user.email}`
+              ? `Halo, ${displayName ?? user.email}`
               : "Anda belum masuk — masuk untuk melihat workspace Anda."}
           </p>
         </div>

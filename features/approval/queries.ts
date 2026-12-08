@@ -9,6 +9,7 @@
  * yang cocok dengan role pemanggil (ADR-0010 §6).
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isMissingTable } from "@/lib/db-errors"; // (i) R-1: klasifikasi galat terpusat
 import type { QueryResult } from "@/features/planning/types";
 import { listWorkspaceMembers } from "@/features/planning/queries";
 import { DEFAULT_CRITICAL_FIELDS } from "./constants";
@@ -19,15 +20,6 @@ import type {
   ApprovalStep,
   ApprovalWorkflow,
 } from "./types";
-
-function isMissingTable(error: { code?: string; message?: string } | null): boolean {
-  if (!error) return false;
-  return (
-    error.code === "42P01" ||
-    error.code === "PGRST205" ||
-    /Could not find the table|does not exist|relation .* does not exist/i.test(error.message ?? "")
-  );
-}
 
 async function runQuery<T>(
   query: PromiseLike<{ data: T | null; error: { code?: string; message?: string } | null }>,
@@ -48,7 +40,8 @@ async function runQuery<T>(
     return {
       data: empty,
       error: message,
-      unavailable: /does not exist|Could not find/i.test(message),
+      // (i) R-1: klasifikasi terpusat — kolom hilang bukan tabel hilang.
+      unavailable: isMissingTable(e),
     };
   }
 }

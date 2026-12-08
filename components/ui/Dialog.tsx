@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { getFocusableElements, trapTabKey, type FocusableElement } from "./focusTrap";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
@@ -28,6 +28,8 @@ export function Dialog({
   const closeRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
+  // (h) R-3: id stabil untuk deskripsi agar dirujuk aria-describedby.
+  const descriptionId = useId();
 
   // Fokus awal ke initialFocusRef (bila diisi) atau tombol tutup; saat
   // ditutup, fokus kembali ke pemicu (H-1).
@@ -62,6 +64,7 @@ export function Dialog({
         role="dialog"
         aria-modal="true"
         aria-label={title}
+        aria-describedby={description ? descriptionId : undefined}
         className="w-full max-w-md rounded-2xl bg-[var(--mt-surface)] p-5 shadow-lg"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(event) => {
@@ -78,7 +81,9 @@ export function Dialog({
           <div>
             <h2 className="text-lg font-semibold text-[var(--mt-text)]">{title}</h2>
             {description ? (
-              <p className="mt-1 text-sm text-[var(--mt-text-muted)]">{description}</p>
+              <p id={descriptionId} className="mt-1 text-sm text-[var(--mt-text-muted)]">
+                {description}
+              </p>
             ) : null}
           </div>
           <Button

@@ -16,6 +16,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { dbErrorMessage } from "@/lib/db-errors";
+import { requireUser } from "@/lib/action-helpers";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { SUPABASE_NOT_CONFIGURED_ID } from "@/lib/env";
@@ -67,20 +69,6 @@ function invalidScheduleMessage(wallClock: string, timeZone: string, fallback: s
   if (issue === "ambiguous") {
     return `Waktu ${wallClock} terjadi dua kali di zona ${timeZone} (jam mundur saat transisi DST) — pilih waktu lain.`;
   }
-  return fallback;
-}
-
-function isMissingTableMessage(message: string): boolean {
-  return /Could not find the table|does not exist|42P01|PGRST205|Could not find the function/i.test(
-    message,
-  );
-}
-
-function dbErrorMessage(error: { message?: string } | null, fallback: string): string {
-  const message = error?.message ?? fallback;
-  if (isMissingTableMessage(message)) return PUBLISHING_TABLES_UNAVAILABLE_ID;
-  // S-4: jangan bocorkan pesan database mentah ke UI; detail hanya ke log server.
-  if (error?.message) console.error("[db]", fallback, error.message);
   return fallback;
 }
 
@@ -177,18 +165,6 @@ async function requireScheduler(
   return null;
 }
 
-async function requireUser(): Promise<{
-  supabase: SupabaseClient | null;
-  user: { id: string } | null;
-}> {
-  const supabase = await getSupabaseServerClient();
-  if (!supabase) return { supabase: null, user: null };
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  return { supabase, user: user ? { id: user.id } : null };
-}
-
 // ===========================================================================
 // Core — dipakai form action DAN route API (satu jalur penegakan).
 // Input waktu di sini SELALU ISO UTC (atau null); konversi wall-clock
@@ -218,7 +194,10 @@ export async function createPublishingJobCore(
     p_scheduled_at: input.scheduledAtUtc,
     p_timezone: input.timezone,
   });
-  if (error) return fail(dbErrorMessage(error, "Gagal membuat job publikasi."));
+  if (error)
+    return fail(
+      dbErrorMessage(error, "Gagal membuat job publikasi.", PUBLISHING_TABLES_UNAVAILABLE_ID),
+    );
   const result = asRpcResult(data);
   if (!result?.ok) {
     return fail(result?.message ?? "Gagal membuat job publikasi.", { code: result?.code });
@@ -246,7 +225,8 @@ export async function retryPublishingJobCore(
   const { data, error } = await supabase.rpc("retry_publishing_job", {
     p_job_id: input.jobId,
   });
-  if (error) return fail(dbErrorMessage(error, "Gagal me-retry job."));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal me-retry job.", PUBLISHING_TABLES_UNAVAILABLE_ID));
   const result = asRpcResult(data);
   if (!result?.ok) return fail(result?.message ?? "Gagal me-retry job.", { code: result?.code });
   return ok(result.message ?? "Retry dijadwalkan.", {
@@ -272,7 +252,8 @@ export async function cancelPublishingJobCore(
     p_job_id: input.jobId,
     p_reason: input.reason,
   });
-  if (error) return fail(dbErrorMessage(error, "Gagal membatalkan job."));
+  if (error)
+    return fail(dbErrorMessage(error, "Gagal membatalkan job.", PUBLISHING_TABLES_UNAVAILABLE_ID));
   const result = asRpcResult(data);
   if (!result?.ok) {
     return fail(result?.message ?? "Gagal membatalkan job.", { code: result?.code });
@@ -298,7 +279,10 @@ export async function confirmPublishingJobCore(
     p_canonical_url: input.canonicalUrl,
     p_published_at: input.publishedAtUtc,
   });
-  if (error) return fail(dbErrorMessage(error, "Gagal mengonfirmasi publikasi."));
+  if (error)
+    return fail(
+      dbErrorMessage(error, "Gagal mengonfirmasi publikasi.", PUBLISHING_TABLES_UNAVAILABLE_ID),
+    );
   const result = asRpcResult(data);
   if (!result?.ok) {
     return fail(result?.message ?? "Gagal mengonfirmasi publikasi.", { code: result?.code });
@@ -336,7 +320,10 @@ export async function reschedulePublishingJobCore(
     p_scheduled_at: input.scheduledAtUtc,
     p_timezone: input.timezone,
   });
-  if (error) return fail(dbErrorMessage(error, "Gagal menjadwalkan ulang job."));
+  if (error)
+    return fail(
+      dbErrorMessage(error, "Gagal menjadwalkan ulang job.", PUBLISHING_TABLES_UNAVAILABLE_ID),
+    );
   const result = asRpcResult(data);
   if (!result?.ok) {
     return fail(result?.message ?? "Gagal menjadwalkan ulang job.", { code: result?.code });
@@ -392,7 +379,10 @@ export async function processPublishingJobsCore(
       }
       throw caught;
     }
-    if (rpcError) return fail(dbErrorMessage(rpcError, "Gagal memproses antrean."));
+    if (rpcError)
+      return fail(
+        dbErrorMessage(rpcError, "Gagal memproses antrean.", PUBLISHING_TABLES_UNAVAILABLE_ID),
+      );
     const result = asRpcResult(data);
     if (!result?.ok) {
       return fail(result?.message ?? "Gagal memproses antrean.", { code: result?.code });
