@@ -66,7 +66,7 @@ async function AnalitikContent({
       </div>
     );
   }
-  const { from, to } = parseAnalyticsParams(searchParams, timezone);
+  const { from, to, periodFallback } = parseAnalyticsParams(searchParams, timezone);
   const res = await getDashboardSummary(supabase, workspaceId, { from, to, timezone });
   if (!res.ok) {
     return (
@@ -80,6 +80,14 @@ async function AnalitikContent({
   }
   return (
     <div className="flex flex-col gap-6">
+      {periodFallback ? (
+        <div
+          role="alert"
+          className="rounded-2xl border border-[var(--mt-amber-500)] bg-[var(--mt-surface)] p-4 text-sm"
+        >
+          ⚠️ Periode tidak valid — menampilkan 30 hari terakhir.
+        </div>
+      ) : null}
       <form method="get" action="/analitik" className="flex flex-wrap items-end gap-3">
         <input type="hidden" name="workspace" value={workspaceId} />
         <div className="flex flex-col gap-1">

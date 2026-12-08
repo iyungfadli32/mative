@@ -33,6 +33,8 @@ import {
   METRIC_DEFINITIONS,
 } from "@/features/analytics/constants";
 import { parseAnalyticsParams } from "@/features/analytics/params";
+import { summarizeMetricsBySubject } from "@/features/analytics/queries";
+import type { ContentMetric } from "@/features/analytics/types";
 import { parseCsv } from "@/lib/csv";
 
 describe("computeEngagementRate (ADR-0013 §3)", () => {
@@ -218,11 +220,58 @@ describe("formatMetricValue (id-ID)", () => {
 });
 
 describe("analyticsDataStatus", () => {
-  it("0 snapshot = not_connected; sebagian = partial; penuh = complete", () => {
+  it("0 snapshot = not_connected; sebagian = partial; penuh = complete; tanpa subject = no_subjects (F-16)", () => {
     expect(analyticsDataStatus(0, 0, 5)).toBe("not_connected");
     expect(analyticsDataStatus(2, 3, 5)).toBe("partial");
     expect(analyticsDataStatus(2, 5, 5)).toBe("complete");
-    expect(analyticsDataStatus(1, 0, 0)).toBe("complete");
+    // F-16 (Batch R-4): 0 subject untuk diukur bukan "Lengkap" vacuous (0 dari 0).
+    expect(analyticsDataStatus(1, 0, 0)).toBe("no_subjects");
+    expect(analyticsDataStatus(2, 0, 3)).toBe("partial");
+  });
+});
+
+describe("summarizeMetricsBySubject — sumber per subject (F-17)", () => {
+  const metric = (over: Partial<ContentMetric>): ContentMetric => ({
+    id: "m1",
+    snapshot_id: "s1",
+    workspace_id: "w1",
+    brand_id: "b1",
+    subject_type: "content_item",
+    subject_id: "c1",
+    metric_key: "reach",
+    value: 100,
+    unit: "akun",
+    period_start: "2026-11-01",
+    period_end: "2026-11-30",
+    source_notes: "",
+    created_at: "2026-12-01T00:00:00Z",
+    ...over,
+  });
+
+  it("sourceReference diisi dari snapshot tiap metrik; null bila snapshot tak dikenal", () => {
+    const rows = summarizeMetricsBySubject(
+      [
+        metric({ id: "m1", metric_key: "reach", value: 100 }),
+        metric({ id: "m2", metric_key: "engagements", value: 12 }),
+        metric({
+          id: "m3",
+          snapshot_id: "s2",
+          subject_type: "placement",
+          subject_id: "p1",
+          metric_key: "reach",
+          value: 50,
+        }),
+        metric({ id: "m4", snapshot_id: "sX", subject_id: "c2", metric_key: "reach", value: 7 }),
+      ],
+      new Map([
+        ["s1", "csv:ig-nov.csv:2"],
+        ["s2", "csv:ig-des.csv:1"],
+      ]),
+    );
+    expect(rows).toHaveLength(3);
+    expect(rows.find((r) => r.subjectId === "c1")?.sourceReference).toBe("csv:ig-nov.csv:2");
+    expect(rows.find((r) => r.subjectId === "p1")?.sourceReference).toBe("csv:ig-des.csv:1");
+    expect(rows.find((r) => r.subjectId === "c2")?.sourceReference).toBeNull();
   });
 });
 
@@ -478,7 +527,7 @@ describe("katalog 14 kunci — paritas dengan seed 0021", () => {
 });
 
 describe("parseAnalyticsParams", () => {
-  it("from/to/brand valid dipakai; tidak valid → default 30 hari; brand bukan UUID → null", () => {
+  it("from/to/brand valid dipakai; tidak valid → default 30 hari + penanda fallback; brand bukan UUID → null", () => {
     const r = parseAnalyticsParams(
       { from: "2026-11-01", to: "2026-11-30", brand: "11111111-1111-1111-1111-111111111111" },
       "Asia/Jakarta",
@@ -487,6 +536,7 @@ describe("parseAnalyticsParams", () => {
       from: "2026-11-01",
       to: "2026-11-30",
       brandId: "11111111-1111-1111-1111-111111111111",
+      periodFallback: false,
     });
     const bad = parseAnalyticsParams(
       { from: "2026-11-30", to: "2026-11-01", brand: "bukan-uuid" },
@@ -494,5 +544,11 @@ describe("parseAnalyticsParams", () => {
     );
     expect(bad.from <= bad.to).toBe(true);
     expect(bad.brandId).toBeNull();
+    // F-18 (Batch R-4): periode terbalik → fallback + penanda untuk peringatan UI.
+    expect(bad.periodFallback).toBe(true);
+    // Tanpa periode sama sekali → default tanpa penanda (bukan fallback).
+    const none = parseAnalyticsParams({}, "Asia/Jakarta");
+    expect(none.periodFallback).toBe(false);
+    expect(none.from <= none.to).toBe(true);
   });
 });

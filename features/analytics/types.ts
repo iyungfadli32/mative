@@ -114,9 +114,11 @@ export type DashboardSummary = {
     reach: number;
     engagements: number;
     engagementRate: number | null;
+    /** F-17 (Batch R-4): referensi snapshot mentah penyumbang metrik brand ini. */
+    sources: string[];
   }>;
-  /** Jumlah placement di workspace vs yang punya metrik di periode ini. */
-  placementCoverage: { withMetrics: number; total: number };
+  /** Jumlah subject (konten/placement/post) di workspace vs yang punya metrik di periode ini (F-16, Batch R-4). */
+  subjectCoverage: { withMetrics: number; total: number };
   /** Jumlah baris metrik (latest-wins) yang periodenya hanya sebagian masuk rentang sehingga TIDAK dihitung di KPI (F-1, Batch 6). */
   partialPeriodRows: number;
   /** Sumber per metrik (F-10): referensi snapshot mentah penyumbang total tiap metric_key. */
@@ -159,6 +161,8 @@ export type ChannelAggregateRow = {
   engagements: number;
   engagementRate: number | null;
   subjectCount: number;
+  /** F-17 (Batch R-4): referensi snapshot mentah penyumbang agregat ini ("; "-joined) atau null. */
+  sourceReference: string | null;
 };
 
 /** Hasil aksi impor (server action + API). */

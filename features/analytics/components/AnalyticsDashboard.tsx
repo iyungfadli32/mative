@@ -76,8 +76,10 @@ export function AnalyticsDashboard({
             {summary.status === "not_connected"
               ? "Belum ada data analytics — belum ada snapshot impor di workspace ini. Semua angka di bawah adalah 0 sampai impor pertama masuk."
               : summary.status === "partial"
-                ? `Data sebagian: ${summary.placementCoverage.withMetrics} dari ${summary.placementCoverage.total} placement punya metrik di periode ini. Placement tanpa metrik tidak dihitung (bukan dianggap 0).`
-                : `Lengkap: ${summary.placementCoverage.withMetrics} dari ${summary.placementCoverage.total} placement punya metrik di periode ini.`}
+                ? `Data sebagian: ${summary.subjectCoverage.withMetrics} dari ${summary.subjectCoverage.total} subject (konten/placement/post) punya metrik di periode ini. Subject tanpa metrik tidak dihitung (bukan dianggap 0).`
+                : summary.status === "no_subjects"
+                  ? "Belum ada konten, placement, atau postingan untuk diukur di workspace ini — cakupan ditampilkan '—'."
+                  : `Lengkap: ${summary.subjectCoverage.withMetrics} dari ${summary.subjectCoverage.total} subject (konten/placement/post) punya metrik di periode ini.`}
           </p>
           <p className="mt-2">
             Total di atas hanya menjumlah periode impor yang sepenuhnya berada dalam rentang yang

@@ -192,13 +192,17 @@ export function formatMetricValue(value: number, unit: string): string {
   return value.toLocaleString("id-ID", { maximumFractionDigits: 0 });
 }
 
-/** Status kelengkapan data dashboard (ADR-0013 §4). */
+/** Status kelengkapan data dashboard (ADR-0013 §4). F-16 (Batch R-4):
+ * cakupan dihitung dari SEMUA jenis subject (konten/placement/post),
+ * bukan placement saja; bila tidak ada subject untuk diukur, statusnya
+ * "no_subjects" (tampil "—"), bukan "complete" vacuous (0 dari 0). */
 export function analyticsDataStatus(
   snapshotCount: number,
-  placementsWithMetrics: number,
-  totalPlacements: number,
-): "not_connected" | "partial" | "complete" {
+  subjectsWithMetrics: number,
+  totalSubjects: number,
+): "not_connected" | "partial" | "complete" | "no_subjects" {
   if (snapshotCount === 0) return "not_connected";
-  if (placementsWithMetrics < totalPlacements) return "partial";
+  if (totalSubjects === 0) return "no_subjects";
+  if (subjectsWithMetrics < totalSubjects) return "partial";
   return "complete";
 }

@@ -22,7 +22,7 @@ function migrationFiles(): Array<{ name: string; sql: string }> {
 }
 
 describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
-  it("memiliki 53 migrasi berversi berurutan 0001—0053", () => {
+  it("memiliki 54 migrasi berversi berurutan 0001—0054", () => {
     const files = migrationFiles();
     expect(files.map((f) => f.name)).toEqual([
       "0001_profiles.sql",
@@ -78,6 +78,7 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       "0051_grant_service_role_profiles.sql",
       "0052_batch_r2_low_fixes.sql",
       "0053_publishing_r3_timeouts_queue.sql",
+      "0054_batch_r4_analytics_fixes.sql",
     ]);
   });
 
@@ -176,7 +177,12 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       }
       // 0053 hanya mendefinisikan ulang fungsi RPC yang SUDAH ada + ALTER FUNCTION + UPDATE backfill
       // (tanpa tabel/policy baru).
+      // 0054 hanya menambah tiga trigger hapus-metrik + mendefinisikan ulang
+      // soft_delete_content_item + DELETE backfill (tanpa tabel/policy baru).
       if (name === "0053_publishing_r3_timeouts_queue.sql") {
+        continue;
+      }
+      if (name === "0054_batch_r4_analytics_fixes.sql") {
         continue;
       }
       if (!/create table/i.test(sql)) {

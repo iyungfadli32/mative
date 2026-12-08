@@ -57,8 +57,7 @@ export const METRIC_DEFINITIONS: readonly MetricDefinitionEntry[] = [
     key: "impressions",
     label: "Impressions",
     unit: "tayangan",
-    formula:
-      "Total tayangan yang ditampilkan (angka dari sumber impor); tidak sama dengan reach.",
+    formula: "Total tayangan yang ditampilkan (angka dari sumber impor); tidak sama dengan reach.",
     notes: "Satu akun bisa menyumbang banyak impressions.",
     group: "audiens",
     isDerived: false,
@@ -255,13 +254,16 @@ export const ANALYTICS_ERROR_CODES = [
   "DUPLICATE_METRIC",
 ] as const;
 
-/** Status kelengkapan data dashboard. */
-export type AnalyticsDataStatus = "not_connected" | "partial" | "complete";
+/** Status kelengkapan data dashboard. F-16 (Batch R-4): "no_subjects" bila
+ * ada snapshot tapi tidak ada konten/placement/post untuk diukur — tampil
+ * "—", bukan "Lengkap" vacuous. */
+export type AnalyticsDataStatus = "not_connected" | "partial" | "complete" | "no_subjects";
 
 export const ANALYTICS_DATA_STATUS_LABELS: Record<AnalyticsDataStatus, string> = {
   not_connected: "Belum terhubung",
   partial: "Data sebagian",
   complete: "Lengkap",
+  no_subjects: "—",
 };
 
 /** 5 laporan awal (v2 §7 langkah 7.12). */

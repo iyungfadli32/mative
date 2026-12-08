@@ -18,6 +18,7 @@ import {
   getPublishingVolume,
   listCampaignMetrics,
   listCampaignNames,
+  listSnapshots,
 } from "@/features/analytics/queries";
 import { errorJson, requireContext } from "../../publishing/helpers";
 
@@ -120,50 +121,66 @@ export async function GET(req: NextRequest) {
       return errorJson("UNAVAILABLE", ANALYTICS_TABLES_UNAVAILABLE_ID, 503);
     }
     const periodLabel = `${from} s.d. ${to}`;
-    const lines: string[][] = summaryRes.data.byBrand.map((b) => [
-      b.brandName,
-      String(b.reach),
-      String(b.engagements),
-      b.engagementRate != null ? formatMetricValue(b.engagementRate, "persen") : "",
-      periodLabel,
-    ]);
-    lines.push([]);
-    lines.push(["Channel", "Reach", "Engagements", "Engagement rate (%)", "Periode"]);
-    for (const v of channelRes.data) {
-      const rate = computeEngagementRate(v.engagements, v.reach);
-      lines.push([
-        `${v.channelPlatform ?? "(tanpa channel)"} / ${v.channelAccount ?? "-"}`,
-        String(v.reach),
-        String(v.engagements),
-        rate != null ? formatMetricValue(rate, "persen") : "",
+    // F-15 (Batch R-4): satu tabel panjang dengan kolom "Jenis" + satu header —
+    // dua seksi (baris kosong + header kedua di tengah file) membuat spreadsheet
+    // import / pandas salah membaca file. F-17: kolom Sumber per baris.
+    const lines: string[][] = [
+      ...summaryRes.data.byBrand.map((b) => [
+        "Brand",
+        b.brandName,
+        String(b.reach),
+        String(b.engagements),
+        b.engagementRate != null ? formatMetricValue(b.engagementRate, "persen") : "",
         periodLabel,
-      ]);
-    }
+        b.sources.join("; "),
+      ]),
+      ...channelRes.data.map((v) => {
+        const rate = computeEngagementRate(v.engagements, v.reach);
+        return [
+          "Channel",
+          `${v.channelPlatform ?? "(tanpa channel)"} / ${v.channelAccount ?? "-"}`,
+          String(v.reach),
+          String(v.engagements),
+          rate != null ? formatMetricValue(rate, "persen") : "",
+          periodLabel,
+          v.sourceReference ?? "",
+        ];
+      }),
+    ];
     return csvResponse(
       filename,
-      exportReportCsv(["Brand", "Reach", "Engagements", "Engagement rate (%)", "Periode"], lines),
+      exportReportCsv(
+        ["Jenis", "Nama", "Reach", "Engagements", "Engagement rate (%)", "Periode", "Sumber"],
+        lines,
+      ),
     );
   }
 
   if (report === "campaign") {
-    const [metricsRes, namesRes] = await Promise.all([
+    const [metricsRes, namesRes, snapshotsRes] = await Promise.all([
       listCampaignMetrics(supabase, workspaceId, range),
       listCampaignNames(supabase, workspaceId),
+      listSnapshots(supabase, workspaceId, range),
     ]);
-    if (!metricsRes.ok || !namesRes.ok) {
+    if (!metricsRes.ok || !namesRes.ok || !snapshotsRes.ok) {
       return errorJson("UNAVAILABLE", ANALYTICS_TABLES_UNAVAILABLE_ID, 503);
     }
     const nameById = new Map(namesRes.data.map((c) => [c.id, c.name]));
+    // F-17 (Batch R-4): kolom Sumber per baris dari snapshot metriknya.
+    const snapshotRefById = new Map(
+      snapshotsRes.data.map((s) => [s.id, s.raw_payload_reference ?? ""]),
+    );
     const lines = metricsRes.data.map((m) => [
       nameById.get(m.campaign_id) ?? m.campaign_id,
       METRIC_LABEL_BY_KEY[m.metric_key as keyof typeof METRIC_LABEL_BY_KEY] ?? m.metric_key,
       String(m.value),
       m.unit,
       `${m.period_start} s.d. ${m.period_end}`,
+      (m.snapshot_id ? snapshotRefById.get(m.snapshot_id) : "") ?? "",
     ]);
     return csvResponse(
       filename,
-      exportReportCsv(["Campaign", "Metrik", "Nilai", "Satuan", "Periode"], lines),
+      exportReportCsv(["Campaign", "Metrik", "Nilai", "Satuan", "Periode", "Sumber"], lines),
     );
   }
 
@@ -181,6 +198,8 @@ export async function GET(req: NextRequest) {
       String(r.impressions),
       String(r.engagements),
       r.engagementRate != null ? formatMetricValue(r.engagementRate, "persen") : "",
+      // F-17 (Batch R-4): kolom Sumber per baris.
+      r.sourceReference ?? "",
     ]);
     return csvResponse(
       filename,
@@ -194,6 +213,7 @@ export async function GET(req: NextRequest) {
           "Impressions",
           "Engagements",
           "Engagement rate (%)",
+          "Sumber",
         ],
         lines,
       ),

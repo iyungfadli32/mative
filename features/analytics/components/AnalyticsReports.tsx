@@ -129,6 +129,8 @@ export function AnalyticsReports({
     ANALYTICS_REPORTS.find((r) => r.id === id) ?? { id, title: id, description: "" };
   const href = (id: string) => exportHref(id, workspaceId, from, to, brandId);
   const campaignName = new Map(campaignNames.map((c) => [c.id, c.name]));
+  // F-17 (Batch R-4): peta snapshot_id -> referensi mentah untuk kolom Sumber laporan campaign.
+  const snapshotRefById = new Map(snapshots.map((s) => [s.id, s.raw_payload_reference ?? ""]));
 
   const byCampaign = new Map<string, CampaignMetric[]>();
   for (const m of campaignMetrics) {
@@ -205,7 +207,7 @@ export function AnalyticsReports({
           <p className="text-sm text-[var(--mt-text-muted)]">Belum ada metrik per brand.</p>
         ) : (
           <Table
-            headers={["Brand", "Reach", "Engagements", "Engagement rate"]}
+            headers={["Brand", "Reach", "Engagements", "Engagement rate", "Sumber"]}
             rows={summary.byBrand.map((b) => (
               <Row
                 key={b.brandId}
@@ -218,6 +220,7 @@ export function AnalyticsReports({
                   b.engagementRate != null
                     ? `${formatMetricValue(b.engagementRate, "persen")} %`
                     : "—",
+                  b.sources.length > 0 ? b.sources.join("; ") : "—",
                 ]}
               />
             ))}
@@ -235,7 +238,7 @@ export function AnalyticsReports({
           <p className="text-sm text-[var(--mt-text-muted)]">Belum ada metrik per channel.</p>
         ) : (
           <Table
-            headers={["Channel", "Reach", "Engagements", "Engagement rate", "Konten"]}
+            headers={["Channel", "Reach", "Engagements", "Engagement rate", "Konten", "Sumber"]}
             rows={channelRows.map((v) => (
               <Row
                 key={`${v.channelPlatform ?? "(tanpa channel)"} / ${v.channelAccount ?? "-"}`}
@@ -249,6 +252,7 @@ export function AnalyticsReports({
                     ? `${formatMetricValue(v.engagementRate, "persen")} %`
                     : "—",
                   String(v.subjectCount),
+                  v.sourceReference ?? "—",
                 ]}
               />
             ))}
@@ -290,7 +294,7 @@ export function AnalyticsReports({
                     : ""}
                 </h3>
                 <Table
-                  headers={["Metrik", "Nilai", "Satuan", "Periode"]}
+                  headers={["Metrik", "Nilai", "Satuan", "Periode", "Sumber"]}
                   rows={metrics.map((m) => (
                     <Row
                       key={`${m.metric_key}|${m.period_start}|${m.period_end}`}
@@ -302,6 +306,7 @@ export function AnalyticsReports({
                         formatMetricValue(Number(m.value), m.unit),
                         m.unit,
                         `${m.period_start} s.d. ${m.period_end}`,
+                        (m.snapshot_id ? snapshotRefById.get(m.snapshot_id) : "") || "—",
                       ]}
                     />
                   ))}
@@ -335,6 +340,7 @@ export function AnalyticsReports({
               "Impressions",
               "Engagements",
               "Eng. rate",
+              "Sumber",
             ]}
             rows={contentRows.map((r) => (
               <Row
@@ -351,6 +357,7 @@ export function AnalyticsReports({
                   r.engagementRate != null
                     ? `${formatMetricValue(r.engagementRate, "persen")} %`
                     : "—",
+                  r.sourceReference ?? "—",
                 ]}
               />
             ))}

@@ -403,22 +403,61 @@ export async function getDashboardSummary(
           : rows;
       return { data: filtered, error: null };
     })();
-    const [allSnapshotsRes, metricsRes, brandsRes, placementsCountRes, jobsRes] = await Promise.all(
-      [
-        listAllSnapshots(supabase, workspaceId),
-        listContentMetrics(supabase, workspaceId, range),
-        listBrandsForWorkspace(supabase, workspaceId),
-        supabase
-          .from("content_placements")
-          .select("id, content_items!inner(workspace_id)", { count: "exact", head: true })
-          .eq("content_items.workspace_id", workspaceId),
-        jobsPromise,
-      ],
-    );
+    // F-16 (Batch R-4): penyebut cakupan = SEMUA subject yang bisa diukur
+    // (konten + placement + postingan) di workspace; item yang di-soft-delete
+    // (beserta placement/postingannya) tidak dihitung; filter brand berlaku
+    // untuk penyebut dan pembilang.
+    const itemsCountQ = supabase
+      .from("content_items")
+      .select("id", { count: "exact", head: true })
+      .eq("workspace_id", workspaceId)
+      .is("deleted_at", null);
+    const placementsCountQ = supabase
+      .from("content_placements")
+      .select("id, content_items!inner(workspace_id, brand_id, deleted_at)", {
+        count: "exact",
+        head: true,
+      })
+      .eq("content_items.workspace_id", workspaceId)
+      .is("content_items.deleted_at", null);
+    const postsCountQ = supabase
+      .from("published_posts")
+      .select(
+        "id, content_placements!inner(content_items!inner(workspace_id, brand_id, deleted_at))",
+        { count: "exact", head: true },
+      )
+      .eq("content_placements.content_items.workspace_id", workspaceId)
+      .is("content_placements.content_items.deleted_at", null);
+    const itemsCountQuery = range.brandId ? itemsCountQ.eq("brand_id", range.brandId) : itemsCountQ;
+    const placementsCountQuery = range.brandId
+      ? placementsCountQ.eq("content_items.brand_id", range.brandId)
+      : placementsCountQ;
+    const postsCountQuery = range.brandId
+      ? postsCountQ.eq("content_placements.content_items.brand_id", range.brandId)
+      : postsCountQ;
+    const [
+      allSnapshotsRes,
+      metricsRes,
+      brandsRes,
+      itemsCountRes,
+      placementsCountRes,
+      postsCountRes,
+      jobsRes,
+    ] = await Promise.all([
+      listAllSnapshots(supabase, workspaceId),
+      listContentMetrics(supabase, workspaceId, range),
+      listBrandsForWorkspace(supabase, workspaceId),
+      itemsCountQuery,
+      placementsCountQuery,
+      postsCountQuery,
+      jobsPromise,
+    ]);
     if (!allSnapshotsRes.ok) throw new Error("snapshots unavailable");
     if (!metricsRes.ok) throw new Error("metrics unavailable");
     if (!brandsRes.ok) throw new Error("brands unavailable");
+    if (itemsCountRes.error) throw itemsCountRes.error;
     if (placementsCountRes.error) throw placementsCountRes.error;
+    if (postsCountRes.error) throw postsCountRes.error;
     if (jobsRes.error) throw jobsRes.error;
 
     const allSnapshots = allSnapshotsRes.data;
@@ -487,11 +526,14 @@ export async function getDashboardSummary(
       reach != null && engagements != null ? computeEngagementRate(engagements, reach) : null;
 
     const brandName = new Map<string, string>(brandsRes.data.map((b) => [b.id, b.name]));
-    const byBrandMap = new Map<string, { reach: number; engagements: number }>();
+    const byBrandMap = new Map<string, { reach: number; engagements: number; sources: string[] }>();
     for (const m of containedRows) {
-      const cur = byBrandMap.get(m.brand_id) ?? { reach: 0, engagements: 0 };
+      const cur = byBrandMap.get(m.brand_id) ?? { reach: 0, engagements: 0, sources: [] };
       if (m.metric_key === "reach") cur.reach += Number(m.value);
       if (m.metric_key === "engagements") cur.engagements += Number(m.value);
+      // F-17 (Batch R-4): sumber per brand — referensi snapshot penyumbang metrik brand ini.
+      const ref = snapshotRefs.get(m.snapshot_id) ?? "";
+      if (ref && !cur.sources.includes(ref)) cur.sources.push(ref);
       byBrandMap.set(m.brand_id, cur);
     }
     const byBrand = [...byBrandMap.entries()]
@@ -501,6 +543,7 @@ export async function getDashboardSummary(
         reach: v.reach,
         engagements: v.engagements,
         engagementRate: computeEngagementRate(v.engagements, v.reach),
+        sources: [...v.sources].sort(),
       }))
       .sort((a, b) => b.reach - a.reach);
 
@@ -529,14 +572,17 @@ export async function getDashboardSummary(
     }
     const publishingAdherence = computePublishingAdherence(jobs, posts);
 
-    const placementsWithMetrics = new Set(
-      containedRows.filter((m) => m.subject_type === "placement").map((m) => m.subject_id),
+    // F-16 (Batch R-4): cakupan dari SEMUA jenis subject dalam periode ini,
+    // bukan placement saja.
+    const subjectsWithMetrics = new Set(
+      containedRows.map((m) => `${m.subject_type}|${m.subject_id}`),
     ).size;
-    const totalPlacements = placementsCountRes.count ?? 0;
+    const totalSubjects =
+      (itemsCountRes.count ?? 0) + (placementsCountRes.count ?? 0) + (postsCountRes.count ?? 0);
     const lastSnapshot = allSnapshots[0] ?? null;
 
     return {
-      status: analyticsDataStatus(allSnapshots.length, placementsWithMetrics, totalPlacements),
+      status: analyticsDataStatus(allSnapshots.length, subjectsWithMetrics, totalSubjects),
       periodStart: range.from,
       periodEnd: range.to,
       snapshotCount: allSnapshots.length,
@@ -548,7 +594,7 @@ export async function getDashboardSummary(
       engagementRate,
       publishingAdherence,
       byBrand,
-      placementCoverage: { withMetrics: placementsWithMetrics, total: totalPlacements },
+      subjectCoverage: { withMetrics: subjectsWithMetrics, total: totalSubjects },
       partialPeriodRows,
     };
   });
@@ -669,8 +715,13 @@ type SubjectSummary = {
 /**
  * Latest-wins per (subject, metric, periode) lalu akumulasi per subject,
  * urutan reach tertinggi. Dipakai getContentPerformance & getChannelAggregates.
+ * F-17 (Batch R-4): sourceReference diisi dari snapshot tiap metrik
+ * (raw_payload_reference, digabung "; " bila dari beberapa snapshot).
  */
-function summarizeMetricsBySubject(metrics: ContentMetric[]): SubjectSummary[] {
+export function summarizeMetricsBySubject(
+  metrics: ContentMetric[],
+  snapshotRefById: Map<string, string> = new Map(),
+): SubjectSummary[] {
   const latest = new Map<string, ContentMetric>();
   for (const m of metrics) {
     const k = `${m.subject_type}|${m.subject_id}|${m.metric_key}|${m.period_start}|${m.period_end}`;
@@ -692,6 +743,12 @@ function summarizeMetricsBySubject(metrics: ContentMetric[]): SubjectSummary[] {
     if (m.metric_key === "reach") cur.reach += Number(m.value);
     if (m.metric_key === "impressions") cur.impressions += Number(m.value);
     if (m.metric_key === "engagements") cur.engagements += Number(m.value);
+    const ref = snapshotRefById.get(m.snapshot_id);
+    if (ref) {
+      const refs = cur.sourceReference ? cur.sourceReference.split("; ") : [];
+      if (!refs.includes(ref)) refs.push(ref);
+      cur.sourceReference = refs.join("; ");
+    }
     bySubject.set(k, cur);
   }
   return [...bySubject.values()].sort((a, b) => b.reach - a.reach);
@@ -704,16 +761,22 @@ export async function getContentPerformance(
   range: { from: string; to: string; brandId?: string | null },
 ): Promise<QueryOutcome<ContentPerformanceResult>> {
   return wrap(async () => {
-    const [metricsRes, brandsRes] = await Promise.all([
+    const [metricsRes, brandsRes, snapshotsRes] = await Promise.all([
       listContentMetrics(supabase, workspaceId, range),
       listBrandsForWorkspace(supabase, workspaceId),
+      listSnapshots(supabase, workspaceId, range),
     ]);
     if (!metricsRes.ok) throw new Error("metrics unavailable");
     if (!brandsRes.ok) throw new Error("brands unavailable");
+    if (!snapshotsRes.ok) throw new Error("snapshots unavailable");
     const metrics = metricsRes.data;
     const brandName = new Map<string, string>(brandsRes.data.map((b) => [b.id, b.name]));
+    // F-17 (Batch R-4): peta snapshot_id -> referensi mentah untuk sumber per baris.
+    const snapshotRefById = new Map(
+      snapshotsRes.data.map((s) => [s.id, s.raw_payload_reference ?? ""]),
+    );
 
-    const allSubjects = summarizeMetricsBySubject(metrics);
+    const allSubjects = summarizeMetricsBySubject(metrics, snapshotRefById);
     const subjects = allSubjects.slice(0, 50);
     const placementIds = subjects
       .filter((s) => s.subjectType === "placement")
@@ -815,9 +878,17 @@ export async function getChannelAggregates(
   range: { from: string; to: string; brandId?: string | null },
 ): Promise<QueryOutcome<ChannelAggregateRow[]>> {
   return wrap(async () => {
-    const metricsRes = await listContentMetrics(supabase, workspaceId, range);
+    const [metricsRes, snapshotsRes] = await Promise.all([
+      listContentMetrics(supabase, workspaceId, range),
+      listSnapshots(supabase, workspaceId, range),
+    ]);
     if (!metricsRes.ok) throw new Error("metrics unavailable");
-    const subjects = summarizeMetricsBySubject(metricsRes.data);
+    if (!snapshotsRes.ok) throw new Error("snapshots unavailable");
+    // F-17 (Batch R-4): peta snapshot_id -> referensi mentah untuk sumber per channel.
+    const snapshotRefById = new Map(
+      snapshotsRes.data.map((s) => [s.id, s.raw_payload_reference ?? ""]),
+    );
+    const subjects = summarizeMetricsBySubject(metricsRes.data, snapshotRefById);
     // Channel per subject: placement & published_post lewat content_placements;
     // content_item tidak punya channel.
     const channelBySubject = new Map<string, { platform: string | null; account: string | null }>();
@@ -876,6 +947,8 @@ export async function getChannelAggregates(
       }
     }
     const byChannel = new Map<string, ChannelAggregateRow>();
+    // F-17 (Batch R-4): sumber per channel = gabungan sumber subject-nya.
+    const sourcesByChannel = new Map<string, Set<string>>();
     for (const subj of subjects) {
       const ch = channelBySubject.get(subj.subjectId);
       const key = `${ch?.platform ?? "tanpa channel"}|${ch?.account ?? "-"}`;
@@ -886,14 +959,28 @@ export async function getChannelAggregates(
         engagements: 0,
         engagementRate: null,
         subjectCount: 0,
+        sourceReference: null,
       };
       cur.reach += subj.reach;
       cur.engagements += subj.engagements;
       cur.subjectCount += 1;
+      if (subj.sourceReference) {
+        const set = sourcesByChannel.get(key) ?? new Set<string>();
+        for (const ref of subj.sourceReference.split("; ")) set.add(ref);
+        sourcesByChannel.set(key, set);
+      }
       byChannel.set(key, cur);
     }
     return [...byChannel.values()]
-      .map((r) => ({ ...r, engagementRate: computeEngagementRate(r.engagements, r.reach) }))
+      .map((r) => {
+        const key = `${r.channelPlatform ?? "tanpa channel"}|${r.channelAccount ?? "-"}`;
+        const refs = [...(sourcesByChannel.get(key) ?? [])].sort();
+        return {
+          ...r,
+          engagementRate: computeEngagementRate(r.engagements, r.reach),
+          sourceReference: refs.length > 0 ? refs.join("; ") : null,
+        };
+      })
       .sort((a, b) => b.reach - a.reach);
   });
 }
