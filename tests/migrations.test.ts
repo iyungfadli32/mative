@@ -75,6 +75,7 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       "0048_drop_obsolete_update_content_item_overload.sql",
       "0049_lock_accept_invitation.sql",
       "0050_unify_client_comment_key.sql",
+      "0051_grant_service_role_profiles.sql",
     ]);
   });
 
@@ -164,6 +165,11 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       // 0050 hanya menyatukan kunci komentar klien + mendefinisikan ulang helper RLS
       // (tanpa tabel/policy baru).
       if (name === "0050_unify_client_comment_key.sql") {
+        continue;
+      }
+      // 0051 hanya memberi GRANT ke service_role pada profiles yang sudah ada
+      // (tanpa tabel/policy baru).
+      if (name === "0051_grant_service_role_profiles.sql") {
         continue;
       }
       if (!/create table/i.test(sql)) {
