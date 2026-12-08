@@ -69,6 +69,7 @@ export const ALLOWED_ASSET_MIME_TYPES = [
   "image/jpeg",
   "image/webp",
   "video/mp4",
+  "video/quicktime", // MOV (R-2 R-4: ftyp brand "qt  " terpisah dari MP4)
   "video/webm",
   "application/pdf",
 ] as const;

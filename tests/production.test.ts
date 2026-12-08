@@ -112,11 +112,9 @@ describe("mime — deteksi dari isi file (bukan ekstensi)", () => {
     });
   });
 
-  it("dimensi WebP/PDF null (tidak ada parser)", () => {
-    expect(parseImageDimensions(Buffer.alloc(20), "image/webp")).toEqual({
-      width: null,
-      height: null,
-    });
+  it("dimensi PDF null (tidak ada parser); WebP tak valid -> null", () => {
+    expect(parseImageDimensions(Buffer.alloc(20), "image/webp")).toBeNull();
+    expect(parseImageDimensions(Buffer.alloc(20), "application/pdf")).toBeNull();
   });
 
   it("validateAssetFile menolak file kosong dan di atas 10 MB", () => {
@@ -251,13 +249,14 @@ describe("skema Zod upload signed URL (perbaikan (c) K-1)", () => {
     mimeType: "image/png",
   };
 
-  it("batas janji 10 MB: MAX_ASSET_BYTES = 10 MiB dan 6 MIME diizinkan", () => {
+  it("batas janji 10 MB: MAX_ASSET_BYTES = 10 MiB dan 7 MIME diizinkan", () => {
     expect(MAX_ASSET_BYTES).toBe(10 * 1024 * 1024);
     expect(ALLOWED_ASSET_MIME_TYPES).toEqual([
       "image/png",
       "image/jpeg",
       "image/webp",
       "video/mp4",
+      "video/quicktime",
       "video/webm",
       "application/pdf",
     ]);

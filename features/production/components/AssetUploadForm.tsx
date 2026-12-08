@@ -2,10 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import {
-  confirmAssetUploadAction,
-  prepareAssetUploadAction,
-} from "../actions";
+import { confirmAssetUploadAction, prepareAssetUploadAction } from "../actions";
 import { ALLOWED_ASSET_MIME_TYPES, MAX_ASSET_BYTES } from "../constants";
 
 /**
@@ -28,6 +25,9 @@ export function AssetUploadForm({ workspaceId }: { workspaceId: string }) {
     ok: false,
     message: "",
   });
+  // R-2 R-9: file identik yang sudah ada di pustaka — tunggu konfirmasi
+  // pengguna sebelum mengunggah lagi.
+  const [duplicate, setDuplicate] = useState<{ assetId: string; name: string } | null>(null);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -46,7 +46,7 @@ export function AssetUploadForm({ workspaceId }: { workspaceId: string }) {
       setState({
         ok: false,
         message:
-          "Jenis file tidak diizinkan. Yang diterima: PNG, JPEG, WebP, MP4, WebM, PDF (dicek dari isi file).",
+          "Jenis file tidak diizinkan. Yang diterima: PNG, JPEG, WebP, MP4, MOV, WebM, PDF (dicek dari isi file).",
       });
       return;
     }
@@ -99,34 +99,86 @@ export function AssetUploadForm({ workspaceId }: { workspaceId: string }) {
       assetId: prepared.assetId,
       workspaceId,
     });
+    // R-2 R-9: file identik sudah ada — tawarkan konfirmasi ulang, jangan
+    // tandai gagal (aset tetap 'uploading' agar bisa dikonfirmasi lagi).
+    if (confirmed.duplicateOf) {
+      setDuplicate({ assetId: prepared.assetId, name: confirmed.duplicateOf.name });
+      setPending(false);
+      setPhase("");
+      return;
+    }
     setState({ ok: confirmed.ok, message: confirmed.message });
     if (confirmed.ok) formRef.current?.reset();
     setPending(false);
     setPhase("");
   }
 
+  const confirmDuplicate = async () => {
+    if (!duplicate) return;
+    setPending(true);
+    setPhase("Mengonfirmasi unggahan...");
+    const confirmed = await confirmAssetUploadAction({
+      assetId: duplicate.assetId,
+      workspaceId,
+      allowDuplicate: true,
+    });
+    setDuplicate(null);
+    setState({ ok: confirmed.ok, message: confirmed.message });
+    if (confirmed.ok) formRef.current?.reset();
+    setPending(false);
+    setPhase("");
+  };
+
+  const cancelDuplicate = () => {
+    setDuplicate(null);
+    setState({ ok: false, message: "Unggahan dibatalkan — file yang sudah ada tetap tersimpan." });
+    formRef.current?.reset();
+  };
+
   return (
     <form ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-3">
       <label className="flex flex-col gap-1.5 text-sm font-medium">
-        Pilih file (PNG, JPEG, WebP, MP4, WebM, PDF — maks 10 MB)
+        Pilih file (PNG, JPEG, WebP, MP4, MOV, WebM, PDF — maks 10 MB)
         <input
           ref={fileRef}
           type="file"
           name="file"
           required
-          accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,application/pdf"
+          accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime,video/webm,application/pdf"
           className="rounded-[10px] border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 py-2 text-sm"
         />
       </label>
       <p className="text-xs text-[var(--mt-text-muted)]">
         File disimpan privat di bucket mative-assets; hanya bisa dibuka lewat tautan bertanda tangan
-        1 jam. Batas {Math.round(MAX_ASSET_BYTES / 1024 / 1024)} MB per file.
+        1 jam. Batas {Math.round(MAX_ASSET_BYTES / 1024 / 1024)} MB per file. File tidak dipindai
+        virus — unggah hanya file dari sumber tepercaya.
       </p>
       {pending && phase ? <p className="text-sm">{phase}</p> : null}
       {state.message ? (
         <p role={state.ok ? "status" : "alert"} className="text-sm">
           {state.message}
         </p>
+      ) : null}
+      {duplicate ? (
+        <div className="rounded-xl border border-[var(--mt-border)] p-3">
+          <p className="text-sm">
+            File ini sudah ada di pustaka sebagai {duplicate.name}. Unggah lagi sebagai aset baru,
+            atau batalkan.
+          </p>
+          <div className="mt-2 flex gap-2">
+            <Button
+              type="button"
+              size="sm"
+              loading={pending}
+              onClick={() => void confirmDuplicate()}
+            >
+              Unggah lagi
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={cancelDuplicate}>
+              Batal
+            </Button>
+          </div>
+        </div>
       ) : null}
       <Button type="submit" loading={pending}>
         Unggah aset

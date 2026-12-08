@@ -1,8 +1,14 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { deleteAssetAction, detachAssetAction, type ProductionActionResult } from "../actions";
+import {
+  deleteAssetAction,
+  detachAssetAction,
+  moveAttachmentAction,
+  refreshAssetSignedUrlAction,
+  type ProductionActionResult,
+} from "../actions";
 import { AssetRetryButton } from "./AssetRetryButton";
 import { AssetVersionHistory } from "./AssetVersionHistory";
 import { ASSET_USAGE_ROLE_LABELS } from "../constants";
@@ -31,30 +37,69 @@ export function AssetCard({
     ok: false,
     message: "",
   } satisfies ProductionActionResult);
+  // R-2 R-7: pratinjau memakai signed URL yang kedaluwarsa 1 jam. Simpan URL
+  // di state agar bisa dimuat ulang tanpa refresh halaman; gambar yang
+  // gagal dimuat memicu satu kali pemulihan otomatis.
+  const [previewUrl, setPreviewUrl] = useState(signedUrl);
+  const [refreshMessage, setRefreshMessage] = useState("");
+  const autoRefreshedRef = useRef(false);
+  const refreshPreview = async () => {
+    const result = await refreshAssetSignedUrlAction({ assetId: asset.id, workspaceId });
+    if (result.ok && result.signedUrl) {
+      setPreviewUrl(result.signedUrl);
+      setRefreshMessage("");
+    } else {
+      setRefreshMessage(result.message);
+    }
+  };
+  const handlePreviewError = () => {
+    if (autoRefreshedRef.current) return;
+    autoRefreshedRef.current = true;
+    void refreshPreview();
+  };
   const isImage = asset.mime_type.startsWith("image/");
   const sizeKb = Math.max(1, Math.round(asset.byte_size / 1024));
   return (
     <li className="rounded-2xl border border-[var(--mt-border)] bg-[var(--mt-surface)] p-4">
-      {isImage && signedUrl ? (
+      {isImage && previewUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={signedUrl}
+          src={previewUrl}
           alt={asset.original_filename}
           className="h-40 w-full rounded-xl object-cover"
+          onError={handlePreviewError}
         />
-      ) : signedUrl ? (
+      ) : previewUrl ? (
         <a
-          href={signedUrl}
+          href={previewUrl}
           target="_blank"
           rel="noreferrer"
           className="block rounded-xl border border-[var(--mt-border)] p-4 text-center text-sm font-medium text-[var(--mt-teal-700)]"
         >
           Buka file ({asset.mime_type})
         </a>
-      ) : (
+      ) : asset.processing_status === "failed" ? (
         <p className="rounded-xl border border-[var(--mt-border)] p-4 text-center text-sm text-[var(--mt-text-muted)]">
-          Pratinjau tidak tersedia (tautan kedaluwarsa atau file gagal diunggah).
+          File gagal diunggah — unggah ulang filenya.
         </p>
+      ) : asset.processing_status === "uploading" ? (
+        <p className="rounded-xl border border-[var(--mt-border)] p-4 text-center text-sm text-[var(--mt-text-muted)]">
+          File masih diproses — pratinjau belum tersedia.
+        </p>
+      ) : (
+        <div className="rounded-xl border border-[var(--mt-border)] p-4 text-center">
+          <p className="text-sm text-[var(--mt-text-muted)]">Tautan pratinjau kedaluwarsa.</p>
+          <div className="mt-2">
+            <Button type="button" size="sm" variant="ghost" onClick={() => void refreshPreview()}>
+              Muat ulang pratinjau
+            </Button>
+          </div>
+          {refreshMessage ? (
+            <p role="alert" className="mt-1 text-xs text-[var(--mt-rose-700)]">
+              {refreshMessage}
+            </p>
+          ) : null}
+        </div>
       )}
       <p className="mt-2 font-medium">{asset.original_filename}</p>
       <p className="text-xs text-[var(--mt-text-muted)]">
@@ -104,11 +149,15 @@ export function ContentAssetRow({
   signedUrl,
   canEdit,
   workspaceId,
+  isFirst = false,
+  isLast = false,
 }: {
   link: ContentAsset;
   signedUrl: string | null;
   canEdit: boolean;
   workspaceId: string;
+  isFirst?: boolean;
+  isLast?: boolean;
 }) {
   const asset = link.asset;
   if (!asset) return null;
@@ -140,8 +189,74 @@ export function ContentAssetRow({
           Buka
         </a>
       ) : null}
-      {canEdit ? <DetachAssetButton contentAssetId={link.id} workspaceId={workspaceId} /> : null}
+      {canEdit ? (
+        <>
+          <MoveAttachmentButton
+            linkId={link.id}
+            contentItemId={link.content_item_id}
+            workspaceId={workspaceId}
+            direction="up"
+            disabled={isFirst}
+          />
+          <MoveAttachmentButton
+            linkId={link.id}
+            contentItemId={link.content_item_id}
+            workspaceId={workspaceId}
+            direction="down"
+            disabled={isLast}
+          />
+          <DetachAssetButton contentAssetId={link.id} workspaceId={workspaceId} />
+        </>
+      ) : null}
     </li>
+  );
+}
+
+/** Tombol pindah lampiran (R-2 R-3): naik/turun satu langkah. */
+export function MoveAttachmentButton({
+  linkId,
+  contentItemId,
+  workspaceId,
+  direction,
+  disabled = false,
+}: {
+  linkId: string;
+  contentItemId: string;
+  workspaceId: string;
+  direction: "up" | "down";
+  disabled?: boolean;
+}) {
+  const [message, setMessage] = useState("");
+  const [succeeded, setSucceeded] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const move = async () => {
+    setMoving(true);
+    const result = await moveAttachmentAction({ linkId, contentItemId, workspaceId, direction });
+    setMoving(false);
+    setSucceeded(result.ok);
+    setMessage(result.message);
+  };
+  return (
+    <span className="inline-flex flex-col gap-1">
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        loading={moving}
+        disabled={disabled}
+        onClick={() => void move()}
+      >
+        {direction === "up" ? "Naik" : "Turun"}
+      </Button>
+      {message ? (
+        <span
+          role={succeeded ? "status" : "alert"}
+          className={succeeded ? "text-xs text-teal-800" : "text-xs text-[var(--mt-rose-700)]"}
+        >
+          {message}
+        </span>
+      ) : null}
+    </span>
   );
 }
 

@@ -22,7 +22,7 @@ function migrationFiles(): Array<{ name: string; sql: string }> {
 }
 
 describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
-  it("memiliki 50 migrasi berversi berurutan 0001—0050", () => {
+  it("memiliki 52 migrasi berversi berurutan 0001—0052", () => {
     const files = migrationFiles();
     expect(files.map((f) => f.name)).toEqual([
       "0001_profiles.sql",
@@ -76,6 +76,7 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       "0049_lock_accept_invitation.sql",
       "0050_unify_client_comment_key.sql",
       "0051_grant_service_role_profiles.sql",
+      "0052_batch_r2_low_fixes.sql",
     ]);
   });
 

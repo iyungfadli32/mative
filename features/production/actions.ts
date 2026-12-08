@@ -35,6 +35,8 @@ import {
   assetPrepareVersionUploadSchema,
   assetRestoreVersionSchema,
   assetRetryUploadSchema,
+  assetSignedUrlRefreshSchema,
+  contentAssetMoveSchema,
   sweepStaleAssetUploadsSchema,
   briefTemplateSchema,
   briefTemplateUpdateSchema,
@@ -61,7 +63,8 @@ import { getCallerRole, PLANNING_TABLES_UNAVAILABLE_ID } from "@/features/planni
 import { canEditSpecificContent } from "@/features/planning/transitions";
 import { isValidTaskTransition } from "./transitions";
 import { ASSET_BUCKET, DEFAULT_BRIEF_TEMPLATE_FIELDS } from "./constants";
-import { sanitizeFileName, validateAssetFile } from "./mime";
+import { getAssetSignedUrl } from "./queries";
+import { alignFilenameExtension, sanitizeFileName, validateAssetFile } from "./mime";
 import { countUnreadNotifications, listMyNotifications } from "./queries";
 import type { AppNotification, BriefTemplate } from "./types";
 
@@ -73,6 +76,8 @@ export type ProductionActionResult = {
   assetId?: string;
   templateId?: string;
   versionNumber?: number;
+  duplicateOf?: { id: string; name: string };
+  signedUrl?: string;
   contentItemId?: string;
 };
 
@@ -167,6 +172,49 @@ function canManageTemplates(role: WorkspaceRole): boolean {
 /** Role yang boleh menghapus template / aset (cermin RLS 0009: owner/admin/manager). */
 function canDeleteProduction(role: WorkspaceRole): boolean {
   return ["owner", "admin", "manager"].includes(role);
+}
+
+/** R-2 R-6: gerbang ubah/hapus komentar — samakan dengan createCommentAction. */
+async function assertCanModifyComment(
+  supabase: NonNullable<Awaited<ReturnType<typeof getSupabaseServerClient>>>,
+  role: WorkspaceRole,
+  comment: { workspace_id: string; target_type: string; target_id: string },
+): Promise<string | null> {
+  if (role !== "viewer_client") {
+    return can(role, "comment") ? null : "Peran Anda tidak boleh berkomentar.";
+  }
+  const [shared, allowed] = await Promise.all([
+    supabase.rpc("is_comment_target_shared", {
+      p_target_type: comment.target_type,
+      p_target_id: comment.target_id,
+    }),
+    supabase.rpc("is_client_comment_allowed", { p_ws_id: comment.workspace_id }),
+  ]);
+  if (shared.error || allowed.error) return "Tidak dapat memeriksa akses komentar klien.";
+  if (!shared.data || !allowed.data) {
+    return "Komentar klien tidak lagi diizinkan di sini — tautan dibagikan dicabut atau pengaturan komentar klien dimatikan.";
+  }
+  return null;
+}
+
+/** R-2 R-9: cari aset lain di workspace yang sama dengan checksum yang sama. */
+async function findDuplicateAsset(
+  supabase: NonNullable<Awaited<ReturnType<typeof getSupabaseServerClient>>>,
+  workspaceId: string,
+  checksum: string,
+  excludeAssetId: string,
+): Promise<{ id: string; name: string } | null> {
+  const { data, error } = await supabase
+    .from("assets")
+    .select("id, original_filename")
+    .eq("workspace_id", workspaceId)
+    .eq("checksum", checksum)
+    .neq("id", excludeAssetId)
+    .eq("processing_status", "ready")
+    .limit(1)
+    .maybeSingle();
+  if (error || !data) return null;
+  return { id: data.id, name: data.original_filename };
 }
 
 // ============================================================================
@@ -282,19 +330,27 @@ export async function addChecklistItemAction(
   const role = await requireRole(parsed.data.workspaceId, user.id);
   if (!role || !can(role, "manage_tasks"))
     return fail("Peran Anda tidak boleh mengubah checklist task.");
-  const { data: maxRow } = await supabase
-    .from("task_checklist_items")
-    .select("sort_order")
-    .eq("task_id", parsed.data.taskId)
-    .order("sort_order", { ascending: false })
-    .limit(1)
-    .single();
-  const { error } = await supabase.from("task_checklist_items").insert({
-    task_id: parsed.data.taskId,
-    title: parsed.data.title,
-    sort_order: (maxRow?.sort_order ?? -1) + 1,
-  });
-  if (error) return fail(dbErrorMessage(error, "Gagal menambah item checklist"));
+  // R-2: sort_order dihitung per percobaan dan dilindungi kunci unik
+  // (task_id, sort_order) — dua tambah bersamaan tidak lagi bisa
+  // menghasilkan sort_order yang sama; tabrakan diulang (maks. 5x).
+  let insertError: { code?: string; message: string } | null = null;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const { data: maxRow } = await supabase
+      .from("task_checklist_items")
+      .select("sort_order")
+      .eq("task_id", parsed.data.taskId)
+      .order("sort_order", { ascending: false })
+      .limit(1)
+      .single();
+    const { error: insertedError } = await supabase.from("task_checklist_items").insert({
+      task_id: parsed.data.taskId,
+      title: parsed.data.title,
+      sort_order: (maxRow?.sort_order ?? -1) + 1,
+    });
+    insertError = insertedError;
+    if (!insertError || insertError.code !== "23505") break;
+  }
+  if (insertError) return fail(dbErrorMessage(insertError, "Gagal menambah item checklist"));
   revalidateProduction();
   return ok("Item checklist ditambahkan.", { taskId: parsed.data.taskId });
 }
@@ -900,9 +956,89 @@ export async function prepareAssetUploadAction(input: {
  * mengembalikan sukses tanpa menulis versi ganda (insert v1 memakai
  * ON CONFLICT abaikan duplikat dari percobaan sebelumnya).
  */
+// R-2 R-7: minta signed URL baru untuk pratinjau aset yang kedaluwarsa
+// (signed URL hanya berlaku 1 jam). AssetCard memakai ini untuk memulihkan
+// pratinjau tanpa refresh halaman penuh, dan membedakan "tautan kedaluwarsa"
+// dari "file gagal diunggah".
+export async function refreshAssetSignedUrlAction(input: unknown): Promise<ProductionActionResult> {
+  const parsed = assetSignedUrlRefreshSchema.safeParse(input);
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Data tidak valid.");
+  const { supabase, user } = await requireUser();
+  if (!supabase || !user) {
+    return fail(supabase ? "Anda harus masuk dulu." : SUPABASE_NOT_CONFIGURED_ID);
+  }
+  const role = await requireRole(parsed.data.workspaceId, user.id);
+  if (!role) return fail("Anda bukan anggota workspace ini.");
+  const { data: asset } = await supabase
+    .from("assets")
+    .select("object_key, processing_status")
+    .eq("id", parsed.data.assetId)
+    .eq("workspace_id", parsed.data.workspaceId)
+    .single();
+  if (!asset) return fail("Aset tidak ditemukan.");
+  if (asset.processing_status !== "ready") {
+    return fail("Pratinjau belum tersedia — file masih diproses atau gagal diunggah.");
+  }
+  const signedUrl = await getAssetSignedUrl(supabase, asset.object_key as string);
+  if (!signedUrl) return fail("Tautan pratinjau kedaluwarsa — muat ulang halaman.");
+  return ok("Tautan pratinjau diperbarui.", {
+    assetId: parsed.data.assetId,
+    signedUrl,
+  });
+}
+
+// R-2 R-3: pindahkan lampiran satu langkah ke atas/bawah. Urutan ditukar
+// lewat RPC swap_content_asset_order (migrasi 0052) agar dua baris tidak
+// pernah berbagi sort_order yang sama.
+export async function moveAttachmentAction(input: unknown): Promise<ProductionActionResult> {
+  const parsed = contentAssetMoveSchema.safeParse(input);
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Data tidak valid.");
+  const { supabase, user } = await requireUser();
+  if (!supabase || !user) {
+    return fail(supabase ? "Anda harus masuk dulu." : SUPABASE_NOT_CONFIGURED_ID);
+  }
+  const role = await requireRole(parsed.data.workspaceId, user.id);
+  if (!role) return fail("Anda bukan anggota workspace ini.");
+  const { data: item } = await supabase
+    .from("content_items")
+    .select("owner_user_id")
+    .eq("id", parsed.data.contentItemId)
+    .single();
+  if (!item) return fail("Konten tidak ditemukan.");
+  if (!canEditSpecificContent(role, item.owner_user_id === user.id)) {
+    return fail("Anda tidak berhak mengubah urutan lampiran konten ini.");
+  }
+  const { data: links, error: linksError } = await supabase
+    .from("content_assets")
+    .select("id, sort_order")
+    .eq("content_item_id", parsed.data.contentItemId)
+    .order("sort_order", { ascending: true })
+    .order("created_at", { ascending: true });
+  if (linksError) return fail(dbErrorMessage(linksError, "Gagal memuat lampiran"));
+  const index = (links ?? []).findIndex((link) => link.id === parsed.data.linkId);
+  if (index < 0) return fail("Lampiran tidak ditemukan.");
+  const neighborIndex = parsed.data.direction === "up" ? index - 1 : index + 1;
+  const neighbor = links?.[neighborIndex];
+  if (!neighbor) {
+    return fail(
+      parsed.data.direction === "up"
+        ? "Lampiran sudah di paling atas."
+        : "Lampiran sudah di paling bawah.",
+    );
+  }
+  const { error: swapError } = await supabase.rpc("swap_content_asset_order", {
+    p_link_a: parsed.data.linkId,
+    p_link_b: neighbor.id,
+  });
+  if (swapError) return fail(dbErrorMessage(swapError, "Gagal memindahkan lampiran"));
+  revalidateProduction();
+  return ok("Lampiran dipindahkan.", { contentItemId: parsed.data.contentItemId });
+}
+
 export async function confirmAssetUploadAction(input: {
   assetId: string;
   workspaceId: string;
+  allowDuplicate?: boolean;
 }): Promise<ProductionActionResult> {
   const parsed = assetConfirmUploadSchema.safeParse(input);
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Data tidak valid.");
@@ -913,7 +1049,7 @@ export async function confirmAssetUploadAction(input: {
   if (!role || !can(role, "upload_assets")) return fail("Peran Anda tidak boleh mengunggah aset.");
   const { data: asset } = await supabase
     .from("assets")
-    .select("id, workspace_id, object_key, uploaded_by, processing_status")
+    .select("id, workspace_id, object_key, uploaded_by, processing_status, original_filename")
     .eq("id", parsed.data.assetId)
     .eq("workspace_id", parsed.data.workspaceId)
     .single();
@@ -950,7 +1086,26 @@ export async function confirmAssetUploadAction(input: {
   }
   const buffer = Buffer.from(await blob.arrayBuffer());
   const validated = validateAssetFile(buffer);
-  if (!validated.ok) return failUpload(validated.message);
+  if (!validated.ok) return failUpload(validated.error);
+  // R-2 R-4: selaraskan ekstensi nama file dengan MIME terdeteksi (mis.
+  // PNG bernama .mp4, MOV bernama .mp4).
+  const alignedName = alignFilenameExtension(asset.original_filename, validated.detected.mimeType);
+  // R-2 R-9: peringatkan bila file identik sudah ada di pustaka workspace
+  // yang sama. JANGAN tandai gagal (failUpload) — pengguna boleh
+  // mengonfirmasi ulang dengan allowDuplicate.
+  if (!parsed.data.allowDuplicate) {
+    const duplicate = await findDuplicateAsset(
+      supabase,
+      parsed.data.workspaceId,
+      validated.detected.sha256,
+      parsed.data.assetId,
+    );
+    if (duplicate) {
+      return fail('File ini sudah ada di pustaka sebagai " + duplicate.name + ".', {
+        duplicateOf: { id: duplicate.id, name: duplicate.name },
+      });
+    }
+  }
   // v1 dulu, baru 'ready': bila insert versi gagal, baris tetap
   // 'uploading' dan confirm bisa diulang dengan aman (duplikat v1
   // dari percobaan sebelumnya diabaikan, bukan error).
@@ -973,6 +1128,8 @@ export async function confirmAssetUploadAction(input: {
       width: validated.detected.width,
       height: validated.detected.height,
       checksum: validated.detected.sha256,
+      duration_ms: validated.detected.durationMs,
+      original_filename: alignedName,
       processing_status: "ready",
       updated_at: new Date().toISOString(),
     })
@@ -1152,7 +1309,25 @@ export async function confirmAssetVersionUploadAction(
   const validated = validateAssetFile(buffer);
   if (!validated.ok) {
     await admin.storage.from(ASSET_BUCKET).remove([objectKey]);
-    return fail(validated.message ?? "File versi tidak valid.");
+    return fail(validated.error);
+  }
+  // R-2 R-4: selaraskan ekstensi nama file versi dengan MIME terdeteksi.
+  const alignedName = alignFilenameExtension(fileName, validated.detected.mimeType);
+  // R-2 R-9: peringatkan bila file identik sudah ada sebagai aset lain di
+  // workspace yang sama (aset ini sendiri dikecualikan). Jangan hapus objek
+  // — pengguna boleh mengonfirmasi ulang dengan allowDuplicate.
+  if (!parsed.data.allowDuplicate) {
+    const duplicate = await findDuplicateAsset(
+      supabase,
+      workspaceId,
+      validated.detected.sha256,
+      assetId,
+    );
+    if (duplicate) {
+      return fail("File ini sudah ada di pustaka sebagai " + duplicate.name + ".", {
+        duplicateOf: { id: duplicate.id, name: duplicate.name },
+      });
+    }
   }
   const { error: versionError } = await supabase.from("asset_versions").insert({
     asset_id: assetId,
@@ -1177,6 +1352,8 @@ export async function confirmAssetVersionUploadAction(
       width: validated.detected.width ?? null,
       height: validated.detected.height ?? null,
       checksum: validated.detected.sha256,
+      duration_ms: validated.detected.durationMs,
+      original_filename: alignedName,
       processing_status: "ready",
       updated_at: new Date().toISOString(),
     })
@@ -1341,14 +1518,33 @@ export async function attachAssetAction(
   if (!asset) return fail("Aset tidak ditemukan.");
   if (asset.processing_status !== "ready")
     return fail("Aset belum siap dilampirkan (status: " + asset.processing_status + ").");
-  const { error } = await supabase.from("content_assets").insert({
-    content_item_id: parsed.data.contentItemId,
-    asset_id: parsed.data.assetId,
-    usage_role: parsed.data.usageRole,
-  });
-  if (error) {
-    if (error.code === "23505") return fail("Aset ini sudah dilampirkan ke konten ini.");
-    return fail(dbErrorMessage(error, "Gagal melampirkan aset"));
+  // R-2 R-3: isi sort_order = max+1; kunci unik (content_item_id,
+  // sort_order) mencegah dua lampiran bersamaan mendapat urutan sama.
+  // Tabrakan urutan diulang (maks. 5x); tabrakan pasangan (item, aset)
+  // tetap berarti sudah dilampirkan.
+  let attachError: { code?: string; message: string } | null = null;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const { data: maxRow } = await supabase
+      .from("content_assets")
+      .select("sort_order")
+      .eq("content_item_id", parsed.data.contentItemId)
+      .order("sort_order", { ascending: false })
+      .limit(1)
+      .single();
+    const { error: insertedError } = await supabase.from("content_assets").insert({
+      content_item_id: parsed.data.contentItemId,
+      asset_id: parsed.data.assetId,
+      usage_role: parsed.data.usageRole,
+      sort_order: (maxRow?.sort_order ?? -1) + 1,
+    });
+    attachError = insertedError;
+    if (!attachError) break;
+    if (attachError.code !== "23505") break;
+    if (!attachError.message.includes("content_assets_item_sort_unique")) break;
+  }
+  if (attachError) {
+    if (attachError.code === "23505") return fail("Aset ini sudah dilampirkan ke konten ini.");
+    return fail(dbErrorMessage(attachError, "Gagal melampirkan aset"));
   }
   revalidateProduction();
   return ok("Aset dilampirkan ke konten.", { assetId: parsed.data.assetId });
@@ -1403,6 +1599,21 @@ export async function deleteAssetAction(
   if ((links ?? []).length > 0) {
     return fail("Aset masih dilampirkan ke konten — lepas dulu lampirannya sebelum menghapus.");
   }
+  // R-2 R-1: aset yang dipakai sebagai logo brand tidak boleh dihapus —
+  // FK brands.logo_asset_id ON DELETE SET NULL akan mengosongkan logo diam-diam.
+  const logoUse = await supabase
+    .from("brands")
+    .select("id, name")
+    .eq("workspace_id", parsed.data.workspaceId)
+    .eq("logo_asset_id", parsed.data.assetId)
+    .limit(1)
+    .maybeSingle();
+  if (logoUse.error) return fail(dbErrorMessage(logoUse.error, "Gagal memeriksa pemakaian logo"));
+  if (logoUse.data) {
+    return fail(
+      'Aset dipakai sebagai logo brand " + logoUse.data.name + " — ganti logo dulu sebelum menghapus.',
+    );
+  }
   const { data: asset } = await supabase
     .from("assets")
     .select("object_key")
@@ -1455,6 +1666,24 @@ export async function createCommentAction(
   if (role !== "viewer_client" && !can(role, "comment")) {
     return fail("Peran Anda tidak boleh berkomentar.");
   }
+  // R-2 R-10: batasi kedalaman balasan (maks. 3 level) — samakan dengan
+  // batas tampilan di CommentThread.
+  if (parsed.data.parentCommentId) {
+    let ancestorId: string | null = parsed.data.parentCommentId;
+    let ancestors = 0;
+    for (let hop = 0; hop < 3 && ancestorId; hop += 1) {
+      const { data: parentRow }: { data: { parent_comment_id: string | null } | null } =
+        await supabase
+          .from("comments")
+          .select("parent_comment_id")
+          .eq("id", ancestorId)
+          .maybeSingle();
+      if (!parentRow?.parent_comment_id) break;
+      ancestors += 1;
+      ancestorId = parentRow.parent_comment_id;
+    }
+    if (ancestors >= 3) return fail("Kedalaman balasan maksimal 3 level.");
+  }
   const { data, error } = await supabase.rpc("create_comment_with_mentions", {
     p_workspace_id: parsed.data.workspaceId,
     p_target_type: parsed.data.targetType,
@@ -1485,6 +1714,26 @@ export async function updateCommentAction(
     return fail(supabase ? "Anda harus masuk dulu." : SUPABASE_NOT_CONFIGURED_ID);
   const role = await requireRole(parsed.data.workspaceId, user.id);
   if (!role) return fail("Anda bukan anggota workspace ini.");
+  // R-2 R-6: samakan gerbang dengan create — hanya penulis yang boleh
+  // mengubah, dan hanya bila perannya punya capability comment (atau,
+  // untuk viewer_client, bila target dibagikan dan setting klien mengizinkan).
+  const { data: existing, error: loadError } = await supabase
+    .from("comments")
+    .select("id, author_user_id, target_type, target_id, deleted_at")
+    .eq("id", parsed.data.commentId)
+    .eq("workspace_id", parsed.data.workspaceId)
+    .maybeSingle();
+  if (loadError) return fail(dbErrorMessage(loadError, "Gagal memeriksa komentar"));
+  if (!existing || existing.deleted_at) return fail("Komentar tidak ditemukan.");
+  if (existing.author_user_id !== user.id) {
+    return fail("Hanya penulis yang boleh mengubah komentar ini.");
+  }
+  const gateError = await assertCanModifyComment(supabase, role, {
+    workspace_id: parsed.data.workspaceId,
+    target_type: existing.target_type,
+    target_id: existing.target_id,
+  });
+  if (gateError) return fail(gateError);
   const { data, error } = await supabase
     .from("comments")
     .update({
@@ -1516,6 +1765,26 @@ export async function deleteCommentAction(
     return fail(supabase ? "Anda harus masuk dulu." : SUPABASE_NOT_CONFIGURED_ID);
   const role = await requireRole(parsed.data.workspaceId, user.id);
   if (!role) return fail("Anda bukan anggota workspace ini.");
+  // R-2 R-6: samakan gerbang dengan create — hanya penulis yang boleh
+  // menghapus, dan hanya bila perannya punya capability comment (atau,
+  // untuk viewer_client, bila target dibagikan dan setting klien mengizinkan).
+  const { data: existing, error: loadError } = await supabase
+    .from("comments")
+    .select("id, author_user_id, target_type, target_id, deleted_at")
+    .eq("id", parsed.data.commentId)
+    .eq("workspace_id", parsed.data.workspaceId)
+    .maybeSingle();
+  if (loadError) return fail(dbErrorMessage(loadError, "Gagal memeriksa komentar"));
+  if (!existing || existing.deleted_at) return fail("Komentar tidak ditemukan.");
+  if (existing.author_user_id !== user.id) {
+    return fail("Hanya penulis yang boleh menghapus komentar ini.");
+  }
+  const gateError = await assertCanModifyComment(supabase, role, {
+    workspace_id: parsed.data.workspaceId,
+    target_type: existing.target_type,
+    target_id: existing.target_id,
+  });
+  if (gateError) return fail(gateError);
   // Soft-delete (ADR-0009 §5): isi tampil sebagai "Komentar ini dihapus".
   const { data, error } = await supabase
     .from("comments")

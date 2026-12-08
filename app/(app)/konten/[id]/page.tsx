@@ -574,12 +574,14 @@ async function MediaTab({
   const freeAssets = assets.data.filter(
     (a) => !attachedIds.has(a.id) && a.processing_status === "ready",
   );
-  const signedUrls = new Map<string, string | null>();
-  for (const link of links.data) {
-    if (link.asset) {
-      signedUrls.set(link.id, await getAssetSignedUrl(supabase, link.asset.object_key));
-    }
-  }
+  // R-2 R-8: ambil signed URL paralel (dulu berurutan, satu per satu).
+  const signedUrlEntries = await Promise.all(
+    links.data.map(async (link) => {
+      if (!link.asset) return [link.id, null] as const;
+      return [link.id, await getAssetSignedUrl(supabase, link.asset.object_key)] as const;
+    }),
+  );
+  const signedUrls = new Map<string, string | null>(signedUrlEntries);
   return (
     <section className="rounded-2xl border border-[var(--mt-border)] bg-[var(--mt-surface)] p-4">
       <h2 className="font-semibold">Media ({links.data.length}) — aset yang dilampirkan</h2>
@@ -594,13 +596,15 @@ async function MediaTab({
         <p className="mt-3 text-sm text-[var(--mt-text-muted)]">Belum ada aset yang dilampirkan.</p>
       ) : (
         <ul className="mt-3 flex flex-col gap-3">
-          {links.data.map((link) => (
+          {links.data.map((link, index) => (
             <ContentAssetRow
               key={link.id}
               link={link}
               signedUrl={signedUrls.get(link.id) ?? null}
               canEdit={canEdit}
               workspaceId={workspaceId}
+              isFirst={index === 0}
+              isLast={index === links.data.length - 1}
             />
           ))}
         </ul>

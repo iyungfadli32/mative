@@ -30,10 +30,16 @@ export function AssetVersionHistory({
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
-  const [restoreState, restoreAction, restorePending] = useActionState(
-    restoreAssetVersionAction,
-    { ok: false, message: "" },
-  );
+  // R-2 R-9: versi baru yang filenya identik dengan aset lain — tunggu konfirmasi.
+  const [duplicate, setDuplicate] = useState<{
+    versionNumber: number;
+    fileName: string;
+    name: string;
+  } | null>(null);
+  const [restoreState, restoreAction, restorePending] = useActionState(restoreAssetVersionAction, {
+    ok: false,
+    message: "",
+  });
 
   async function handleNewVersion(file: File | undefined) {
     if (!file || pending) return;
@@ -76,6 +82,21 @@ export function AssetVersionHistory({
       versionNumber: prepared.versionNumber,
       fileName: file.name,
     });
+    // R-2 R-9: file identik sudah ada sebagai aset lain — tawarkan konfirmasi ulang.
+    if (confirmed.duplicateOf) {
+      if (typeof prepared.versionNumber !== "number") {
+        setMessage("Gagal mengonfirmasi versi baru.");
+        setPending(false);
+        return;
+      }
+      setDuplicate({
+        versionNumber: prepared.versionNumber,
+        fileName: file.name,
+        name: confirmed.duplicateOf.name,
+      });
+      setPending(false);
+      return;
+    }
     if (!confirmed.ok) {
       setMessage(confirmed.message);
       setPending(false);
@@ -85,6 +106,32 @@ export function AssetVersionHistory({
     setPending(false);
     router.refresh();
   }
+
+  const confirmDuplicate = async () => {
+    if (!duplicate) return;
+    setPending(true);
+    const confirmed = await confirmAssetVersionUploadAction({
+      assetId,
+      workspaceId,
+      versionNumber: duplicate.versionNumber,
+      fileName: duplicate.fileName,
+      allowDuplicate: true,
+    });
+    setDuplicate(null);
+    if (!confirmed.ok) {
+      setMessage(confirmed.message);
+      setPending(false);
+      return;
+    }
+    setMessage("");
+    setPending(false);
+    router.refresh();
+  };
+
+  const cancelDuplicate = () => {
+    setDuplicate(null);
+    setMessage("Unggahan versi dibatalkan — file yang sudah ada tetap tersimpan.");
+  };
 
   return (
     <div className="mt-3 border-t border-zinc-200 pt-3">
@@ -99,7 +146,8 @@ export function AssetVersionHistory({
         <ol className="mt-2 space-y-2">
           {versions.map((version) => {
             const isCurrent = version.storage_object_key === currentObjectKey;
-            const fileName = version.storage_object_key.split("/").pop() ?? version.storage_object_key;
+            const fileName =
+              version.storage_object_key.split("/").pop() ?? version.storage_object_key;
             return (
               <li key={version.id} className="flex items-center justify-between gap-2 text-xs">
                 <span>
@@ -154,6 +202,31 @@ export function AssetVersionHistory({
             {pending ? "Mengunggah versi baru..." : "Unggah versi baru"}
           </button>
           {message ? <p className="mt-1 text-xs text-zinc-700">{message}</p> : null}
+          {duplicate ? (
+            <div className="mt-2 rounded-xl border border-zinc-200 p-3">
+              <p className="text-sm">
+                File ini sudah ada di pustaka sebagai {duplicate.name}. Unggah lagi sebagai versi
+                baru, atau batalkan.
+              </p>
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => void confirmDuplicate()}
+                  className="rounded-lg bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-60"
+                >
+                  Unggah lagi
+                </button>
+                <button
+                  type="button"
+                  onClick={cancelDuplicate}
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm"
+                >
+                  Batal
+                </button>
+              </div>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

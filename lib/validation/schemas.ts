@@ -667,6 +667,9 @@ export const assetPrepareUploadSchema = z.object({
 export const assetConfirmUploadSchema = z.object({
   assetId: z.string().uuid("asset_id tidak valid."),
   workspaceId: z.string().uuid("workspace_id tidak valid."),
+  // R-2 R-9: true bila pengguna mengonfirmasi unggah file yang checksum-nya
+  // sudah ada di pustaka workspace yang sama.
+  allowDuplicate: z.boolean().optional(),
 });
 
 // Perbaikan (c) T-1: unggah ulang aset yang gagal (baris DB dipakai ulang,
@@ -705,6 +708,22 @@ export const assetConfirmVersionUploadSchema = z.object({
   workspaceId: z.string().uuid("workspace_id tidak valid."),
   versionNumber: z.coerce.number().int().positive("Nomor versi tidak valid."),
   fileName: z.string().trim().min(1, "Nama file wajib diisi.").max(200),
+  // R-2 R-9: sama seperti allowDuplicate di assetConfirmUploadSchema.
+  allowDuplicate: z.boolean().optional(),
+});
+
+// R-2 R-7: minta signed URL baru untuk pratinjau yang kedaluwarsa.
+export const assetSignedUrlRefreshSchema = z.object({
+  assetId: z.string().uuid("asset_id tidak valid."),
+  workspaceId: z.string().uuid("workspace_id tidak valid."),
+});
+
+// R-2 R-3: pindahkan lampiran satu langkah ke atas/bawah.
+export const contentAssetMoveSchema = z.object({
+  linkId: z.string().uuid("link_id tidak valid."),
+  contentItemId: z.string().uuid("content_item_id tidak valid."),
+  workspaceId: z.string().uuid("workspace_id tidak valid."),
+  direction: z.enum(["up", "down"]),
 });
 
 // Perbaikan (c) T-3: pulihkan versi aset lama (mengikuti restoreVersionSchema).

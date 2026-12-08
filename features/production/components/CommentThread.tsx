@@ -11,6 +11,10 @@ import {
 import type { Comment, CommentTargetType } from "../types";
 import { formatInTimezone } from "@/lib/time";
 
+// R-2 R-10: kedalaman balasan dibatasi 3 level (disamakan dengan gerbang
+// server di createCommentAction) agar indent tidak meluber di layar kecil.
+const MAX_REPLY_DEPTH = 3;
+
 /**
  * Thread komentar + mention (P3-09). Mention dipilih eksplisit dari
  * anggota workspace (bukan parsing teks @nama). Balasan menargetkan
@@ -53,7 +57,7 @@ export function CommentThread({
     return (
       <li
         key={comment.id}
-        className={`rounded-xl border border-[var(--mt-border)] p-3 ${depth > 0 ? "ml-6" : ""}`}
+        className={`rounded-xl border border-[var(--mt-border)] p-3 ${depth > 0 && depth <= MAX_REPLY_DEPTH ? "ml-6" : ""}`}
       >
         <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--mt-text-muted)]">
           <span className="font-medium text-[var(--mt-text)]">
@@ -103,9 +107,18 @@ export function CommentThread({
         )}
         {!isDeleted && canComment ? (
           <div className="mt-2 flex flex-wrap gap-2">
-            <Button type="button" size="sm" variant="ghost" onClick={() => setReplyTo(comment.id)}>
-              Balas
-            </Button>
+            {depth < MAX_REPLY_DEPTH ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setReplyTo(comment.id)}
+              >
+                Balas
+              </Button>
+            ) : (
+              <span className="text-xs text-[var(--mt-text-muted)]">Balasan maksimal 3 level.</span>
+            )}
             {isAuthor ? (
               <>
                 <Button
@@ -304,6 +317,9 @@ function CommentComposer({
         onChange={(e) => setBody(e.target.value)}
         className="rounded-[10px] border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 py-2 text-sm"
       />
+      <p className="text-xs text-[var(--mt-text-muted)]">
+        Sebutan hanya lewat pemilih di bawah — mengetik @nama di teks tidak memberi notifikasi.
+      </p>
       <MentionPicker members={members} selected={mentioned} onChange={setMentioned} />
       {state.message ? (
         <p role={state.ok ? "status" : "alert"} className="text-sm">
