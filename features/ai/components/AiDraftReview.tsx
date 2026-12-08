@@ -13,6 +13,7 @@
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { insertAiDraftVersionAction } from "../actions";
+import { buildContentPrefillUrl, buildIdeaPrefillUrl, type IdeaPrefill } from "../prefill";
 import type { AiActionResult } from "../types";
 
 function ResultMessage({ state }: { state: AiActionResult }) {
@@ -50,18 +51,32 @@ export function AiDraftReview({
   contextItemId: string;
 }) {
   const d = asRecord(draft);
-  const canInsert = ["brief", "content_draft", "repurpose"].includes(feature) && contextItemId !== "";
+  const canInsert =
+    ["brief", "content_draft", "repurpose"].includes(feature) && contextItemId !== "";
   const initialScript =
     feature === "brief"
       ? [asString(d.title), "", ...asStringArray(d.keyPoints)].join("\n").trim()
       : asString(d.script) || asString(d.caption);
-  const initialCaption =
-    feature === "brief" ? asString(d.objective) : asString(d.caption);
+  const initialCaption = feature === "brief" ? asString(d.objective) : asString(d.caption);
   const initialCta = asString(d.cta);
   const [script, setScript] = useState(initialScript);
   const [caption, setCaption] = useState(initialCaption);
   const [cta, setCta] = useState(initialCta);
   const [copied, setCopied] = useState(false);
+  // R-5/R2: prefill nyata ke form buat ide / buat konten (bukan JSON mentah).
+  const ideaList: IdeaPrefill[] =
+    feature === "content_ideas" && Array.isArray(d.ideas)
+      ? d.ideas
+          .map((raw) => asRecord(raw))
+          .filter((idea) => asString(idea.title) !== "")
+          .map((idea) => ({
+            title: asString(idea.title),
+            angle: asString(idea.angle) || undefined,
+            rationale: asString(idea.rationale) || undefined,
+            channel: asString(idea.channel) || undefined,
+            pillar: asString(idea.pillar) || undefined,
+          }))
+      : [];
   const [insertState, insertAction, insertPending] = useActionState(insertAiDraftVersionAction, {
     ok: false,
     message: "",
@@ -87,6 +102,41 @@ export function AiDraftReview({
           {copied ? "Disalin ✓" : "Salin draft"}
         </Button>
       </div>
+
+      {ideaList.length > 0 ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-sm text-[var(--mt-text-muted)]">
+            Buat ide dari draft ini — form terisi (prefill), submit tetap normal:
+          </p>
+          <ul className="flex flex-col gap-2">
+            {ideaList.map((idea, i) => (
+              <li key={`${idea.title}-${i}`} className="flex flex-wrap items-center gap-3">
+                <span className="text-sm">{idea.title}</span>
+                <Button variant="secondary" size="sm" href={buildIdeaPrefillUrl(workspaceId, idea)}>
+                  Buat ide
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {feature === "repurpose" ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            variant="secondary"
+            href={buildContentPrefillUrl(workspaceId, {
+              hook: asString(d.hook) || undefined,
+              script: asString(d.script) || undefined,
+              caption: asString(d.caption) || undefined,
+              cta: asString(d.cta) || undefined,
+              targetChannel: asString(d.targetChannel) || undefined,
+              targetFormat: asString(d.targetFormat) || undefined,
+            })}
+          >
+            Buat konten dari draft ini
+          </Button>
+        </div>
+      ) : null}
 
       {canInsert ? (
         <form action={insertAction} className="flex flex-col gap-4">

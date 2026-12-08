@@ -26,6 +26,8 @@ export type AiGenerationRow = {
   usage_output_tokens: number | null;
   status: AiGenerationStatus;
   error_category: AiErrorCategory;
+  /** Label pola injeksi yang cocok (R-5/R4, migrasi 0055) — kosong bila tidak diblokir. */
+  matched_patterns: string[];
   created_at: string;
 };
 

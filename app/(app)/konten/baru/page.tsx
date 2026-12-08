@@ -18,6 +18,12 @@ export default async function KontenBaruPage({
   const sp = await searchParams;
   const workspaceParam = typeof sp.workspace === "string" ? sp.workspace : undefined;
   const tanggal = typeof sp.tanggal === "string" ? sp.tanggal : undefined;
+  // R-5/R2: prefill dari draft AI repurpose (judul + script/caption/CTA).
+  const prefillTitle = typeof sp.prefillTitle === "string" ? sp.prefillTitle : undefined;
+  const prefillScript = typeof sp.prefillScript === "string" ? sp.prefillScript : undefined;
+  const prefillCaption = typeof sp.prefillCaption === "string" ? sp.prefillCaption : undefined;
+  const prefillCta = typeof sp.prefillCta === "string" ? sp.prefillCta : undefined;
+  const prefillNotes = typeof sp.prefillNotes === "string" ? sp.prefillNotes : undefined;
   return (
     <PlanningShell
       requestedWorkspaceId={workspaceParam}
@@ -30,6 +36,11 @@ export default async function KontenBaruPage({
           timezone={ctx.workspace.timezone}
           role={ctx.role as WorkspaceRole}
           tanggal={tanggal}
+          prefillTitle={prefillTitle}
+          prefillScript={prefillScript}
+          prefillCaption={prefillCaption}
+          prefillCta={prefillCta}
+          prefillNotes={prefillNotes}
         />
       )}
     </PlanningShell>
@@ -41,11 +52,21 @@ async function KontenBaruContent({
   timezone,
   role,
   tanggal,
+  prefillTitle,
+  prefillScript,
+  prefillCaption,
+  prefillCta,
+  prefillNotes,
 }: {
   workspaceId: string;
   timezone: string;
   role: WorkspaceRole;
   tanggal?: string;
+  prefillTitle?: string;
+  prefillScript?: string;
+  prefillCaption?: string;
+  prefillCta?: string;
+  prefillNotes?: string;
 }) {
   if (!canCreateEditContent(role)) {
     return (
@@ -87,7 +108,21 @@ async function KontenBaruContent({
         pillars={pillars.data}
         audiences={audiences.data}
         initial={null}
+        initialVersion={
+          prefillScript !== undefined ||
+          prefillCaption !== undefined ||
+          prefillCta !== undefined ||
+          prefillNotes !== undefined
+            ? {
+                script: prefillScript ?? null,
+                caption: prefillCaption ?? null,
+                cta: prefillCta ?? null,
+                creative_notes: prefillNotes ?? null,
+              }
+            : null
+        }
         prefillDueAt={tanggal}
+        prefillTitle={prefillTitle}
         action={createContentAction}
         submitLabel="Buat konten (v1)"
       />

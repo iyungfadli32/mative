@@ -24,6 +24,7 @@ export function ContentForm({
   initialVersion,
   baseVersion,
   prefillDueAt,
+  prefillTitle,
   action,
   submitLabel,
 }: {
@@ -35,6 +36,8 @@ export function ContentForm({
   audiences: Audience[];
   /** Tanggal awal tenggat saat dibuat dari kalender (?tanggal=YYYY-MM-DD). */
   prefillDueAt?: string;
+  /** Judul awal dari prefill draft AI repurpose (R-5/R2). */
+  prefillTitle?: string;
   initial: ContentItem | null;
   /** Versi terbaru (untuk mengisi field script/caption/CTA saat edit). */
   initialVersion?: {
@@ -96,7 +99,7 @@ export function ContentForm({
         id="content-title"
         name="title"
         label="Judul konten"
-        defaultValue={initial?.title ?? ""}
+        defaultValue={initial?.title ?? prefillTitle ?? ""}
         required
       />
       <label className="flex flex-col gap-1.5 text-sm font-medium">

@@ -17,26 +17,41 @@ export { AI_TABLES_UNAVAILABLE_ID };
 import { wrapQueryOutcome as wrap, type QueryOutcome } from "@/lib/query";
 
 const GENERATION_COLUMNS =
-  // Kolom WAJIB sama dengan migrasi 0022: ai_generations punya
-  // `input_reference`/`output_reference` (bukan input_text/output_text)
-  // dan TIDAK punya kolom payload mentah (PostgREST 400 bila salah).
-  "id, workspace_id, actor_user_id, feature, provider, model, input_reference, output_reference, usage_input_tokens, usage_output_tokens, status, error_category, created_at";
+  // Kolom WAJIB sama dengan migrasi 0022 + 0047 (error_message) + 0055
+  // (matched_patterns): ai_generations punya `input_reference`/
+  // `output_reference` (bukan input_text/output_text) dan TIDAK punya
+  // kolom payload mentah (PostgREST 400 bila salah).
+  "id, workspace_id, actor_user_id, feature, provider, model, input_reference, output_reference, usage_input_tokens, usage_output_tokens, status, error_category, matched_patterns, created_at";
 
-/** Log AI terbaru workspace (RLS: member 8 peran non-klien; viewer_client 0). */
+export type AiGenerationListParams = {
+  limit?: number;
+  offset?: number;
+  /** Saring per fitur (R-5/R4). */
+  feature?: string;
+  /** Saring per aktor (R-5/R4) — null/undefined = semua anggota. */
+  actorUserId?: string | null;
+};
+
+/** Log AI terbaru workspace (RLS: member 7 peran use_ai; approver 0 — R-5/R5). */
 export async function listAiGenerations(
   supabase: SupabaseClient,
   workspaceId: string,
-  limit = 50,
-): Promise<QueryOutcome<AiGenerationRow[]>> {
+  params: AiGenerationListParams = {},
+): Promise<QueryOutcome<{ rows: AiGenerationRow[]; total: number }>> {
+  const limit = params.limit ?? 20;
+  const offset = params.offset ?? 0;
   return wrap(async () => {
-    const { data, error } = await supabase
+    let query = supabase
       .from("ai_generations")
-      .select(GENERATION_COLUMNS)
-      .eq("workspace_id", workspaceId)
+      .select(GENERATION_COLUMNS, { count: "exact" })
+      .eq("workspace_id", workspaceId);
+    if (params.feature) query = query.eq("feature", params.feature);
+    if (params.actorUserId) query = query.eq("actor_user_id", params.actorUserId);
+    const { data, error, count } = await query
       .order("created_at", { ascending: false })
-      .limit(limit);
+      .range(offset, offset + limit - 1);
     if (error) throw error;
-    return (data ?? []) as AiGenerationRow[];
+    return { rows: (data ?? []) as AiGenerationRow[], total: count ?? 0 };
   });
 }
 

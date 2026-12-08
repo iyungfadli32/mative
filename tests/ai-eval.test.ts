@@ -29,4 +29,10 @@ describe("AI Assistant — harness evaluasi (deterministik, tanpa model)", () =>
     expect(report.thresholds.grounding).toContain("100%");
     expect(report.thresholds.injectionPass).toContain("0");
   });
+
+  it("laporan diberi label harness, bukan skor model (R-5/R7)", () => {
+    const report = runAiEval();
+    expect(report.scope).toContain("tanpa model");
+    expect(report.scope).toContain("bukan skor kualitas model");
+  });
 });

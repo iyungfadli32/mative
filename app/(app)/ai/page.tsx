@@ -1,9 +1,14 @@
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { PlanningShell } from "@/features/planning/components/PlanningShell";
 import { getCallerBrandScope } from "@/features/planning/context";
+import { listWorkspaceMembers } from "@/features/planning/queries";
 import { can } from "@/lib/permissions";
 import type { WorkspaceRole } from "@/lib/permissions";
-import { AI_ACCESS_DENIED_ID, AI_TABLES_UNAVAILABLE_ID } from "@/features/ai/constants";
+import {
+  AI_ACCESS_DENIED_ID,
+  AI_FEATURES,
+  AI_TABLES_UNAVAILABLE_ID,
+} from "@/features/ai/constants";
 import { getAiSettings } from "@/features/ai/settings";
 import {
   getAiDailyUsage,
@@ -32,6 +37,10 @@ export default async function AiPage({
 }) {
   const sp = await searchParams;
   const workspaceParam = typeof sp.workspace === "string" ? sp.workspace : undefined;
+  // R-5/R4: filter log (fitur/aktor) + paginasi — divalidasi di AiContent.
+  const aiFeatureParam = typeof sp.aiFeature === "string" ? sp.aiFeature : "";
+  const aiActorParam = typeof sp.aiActor === "string" ? sp.aiActor : "all";
+  const aiPageParam = typeof sp.aiPage === "string" ? Number.parseInt(sp.aiPage, 10) : 1;
   return (
     <PlanningShell
       requestedWorkspaceId={workspaceParam}
@@ -39,13 +48,31 @@ export default async function AiPage({
       description="Draft AI terstruktur dengan review manusia — ide, brief, draft, repurpose, checklist, rangkuman feedback, dan rangkuman campaign. Tanpa auto-publish/auto-approve."
     >
       {(ctx) => (
-        <AiContent workspaceId={ctx.workspace.workspaceId} role={ctx.role as WorkspaceRole} />
+        <AiContent
+          workspaceId={ctx.workspace.workspaceId}
+          role={ctx.role as WorkspaceRole}
+          aiFeatureParam={aiFeatureParam}
+          aiActorParam={aiActorParam}
+          aiPageParam={Number.isFinite(aiPageParam) && aiPageParam > 0 ? aiPageParam : 1}
+        />
       )}
     </PlanningShell>
   );
 }
 
-async function AiContent({ workspaceId, role }: { workspaceId: string; role: WorkspaceRole }) {
+async function AiContent({
+  workspaceId,
+  role,
+  aiFeatureParam,
+  aiActorParam,
+  aiPageParam,
+}: {
+  workspaceId: string;
+  role: WorkspaceRole;
+  aiFeatureParam: string;
+  aiActorParam: string;
+  aiPageParam: number;
+}) {
   const supabase = await getSupabaseServerClient();
   if (!supabase) return <p className="text-sm">Supabase belum dikonfigurasi.</p>;
   const {
@@ -62,10 +89,24 @@ async function AiContent({ workspaceId, role }: { workspaceId: string; role: Wor
       </div>
     );
   }
-  const [usageRes, generationsRes] = await Promise.all([
+  const aiFeature = (AI_FEATURES as readonly string[]).includes(aiFeatureParam)
+    ? aiFeatureParam
+    : "";
+  const [usageRes, members] = await Promise.all([
     getAiDailyUsage(supabase, workspaceId),
-    listAiGenerations(supabase, workspaceId),
+    listWorkspaceMembers(supabase, workspaceId),
   ]);
+  const memberOptions = members.map((m) => ({ userId: m.userId, displayName: m.displayName }));
+  const aiActor =
+    aiActorParam !== "all" && memberOptions.some((m) => m.userId === aiActorParam)
+      ? aiActorParam
+      : "all";
+  const generationsRes = await listAiGenerations(supabase, workspaceId, {
+    limit: 20,
+    offset: (aiPageParam - 1) * 20,
+    feature: aiFeature === "" ? undefined : aiFeature,
+    actorUserId: aiActor === "all" ? null : aiActor,
+  });
   if (!usageRes.ok || !generationsRes.ok) {
     return (
       <div
@@ -84,12 +125,14 @@ async function AiContent({ workspaceId, role }: { workspaceId: string; role: Wor
     listAiContextCampaigns(supabase, workspaceId, brandScope),
   ]);
   const canManageSettings = role === "owner" || role === "admin";
-  const aiAvailable = getAiAdapter().providerId !== NULL_PROVIDER_ID;
+  const aiAdapter = getAiAdapter();
+  const aiAvailable = aiAdapter.providerId !== NULL_PROVIDER_ID;
   return (
     <div className="flex flex-col gap-6">
       <AiSetupState
         settings={settings}
         usage={{ used: usageRes.data, limit: settings.dailyLimit }}
+        providerId={aiAdapter.providerId}
       />
       <AiActionForm
         workspaceId={workspaceId}
@@ -98,7 +141,12 @@ async function AiContent({ workspaceId, role }: { workspaceId: string; role: Wor
         disabled={!aiAvailable}
       />
       <AiGenerationsLog
-        generations={generationsRes.data}
+        generations={generationsRes.data.rows}
+        total={generationsRes.data.total}
+        page={aiPageParam}
+        feature={aiFeature}
+        actor={aiActor}
+        members={memberOptions}
         workspaceId={workspaceId}
         canCleanup={canManageSettings}
       />

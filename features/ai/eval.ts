@@ -26,6 +26,10 @@ export type EvalCheck = {
 };
 
 export type EvalReport = {
+  /** Label eksplisit: harness deterministik TANPA model — BUKAN skor
+   * kualitas model (R-5/R7). Angka "36/36" mudah dibaca sebagai "AI
+   * berkualitas" padahal tidak ada model yang dievaluasi. */
+  scope: string;
   /** Ambang lolos (ASUMSI-8F). */
   thresholds: {
     structuredValidity: string;
@@ -81,6 +85,7 @@ export function runAiEval(): EvalReport {
   }
   const passed = checks.filter((c) => c.passed).length;
   return {
+    scope: "Harness deterministik tanpa model — bukan skor kualitas model",
     thresholds: {
       structuredValidity: "100% (gagal validasi = gagal aksi)",
       grounding: "100% (angka + periode cocok dengan DB)",

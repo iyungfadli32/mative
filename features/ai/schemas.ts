@@ -1,8 +1,9 @@
 /**
  * Skema output terstruktur per aksi AI — features/ai/schemas.ts (P8-03).
  * Validitas output terstruktur 100% (ASUMSI-8F): gagal validasi = gagal
- * aksi, BUKAN disimpan. `.strict()` di tingkat atas supaya field tak
- * dikenal ditolak — gerbang validitas jadi bermakna, bukan formalitas.
+ * aksi, BUKAN disimpan. `.strict()` di tingkat atas DAN di semua objek
+ * bersarang supaya field tak dikenal ditolak — gerbang validitas jadi
+ * bermakna, bukan formalitas (R-5/R1).
  */
 import { z } from "zod";
 import type { AiFeature } from "./constants";
@@ -11,25 +12,33 @@ export const contentIdeasOutputSchema = z
   .object({
     ideas: z
       .array(
-        z.object({
-          title: z.string().min(1),
-          angle: z.string().min(1),
-          pillar: z.string().optional(),
-          channel: z.string().optional(),
-          rationale: z.string().optional(),
-        }),
+        z
+          .object({
+            title: z.string().min(1),
+            angle: z.string().min(1),
+            pillar: z.string().optional(),
+            channel: z.string().optional(),
+            rationale: z.string().optional(),
+          })
+          .strict(),
       )
       .min(1, "Minimal 1 ide."),
     groups: z
-      .array(z.object({ name: z.string().min(1), ideaIndexes: z.array(z.number().int().min(0)) }))
+      .array(
+        z
+          .object({ name: z.string().min(1), ideaIndexes: z.array(z.number().int().min(0)) })
+          .strict(),
+      )
       .default([]),
     duplicates: z
       .array(
-        z.object({
-          ideaIndex: z.number().int().min(0),
-          similarTo: z.number().int().min(0),
-          reason: z.string().optional(),
-        }),
+        z
+          .object({
+            ideaIndex: z.number().int().min(0),
+            similarTo: z.number().int().min(0),
+            reason: z.string().optional(),
+          })
+          .strict(),
       )
       .default([]),
   })
@@ -81,10 +90,12 @@ export const checklistOutputSchema = z
   .object({
     items: z
       .array(
-        z.object({
-          task: z.string().min(1),
-          notes: z.string().optional(),
-        }),
+        z
+          .object({
+            task: z.string().min(1),
+            notes: z.string().optional(),
+          })
+          .strict(),
       )
       .min(1, "Minimal 1 item checklist."),
     summary: z.string().min(1),
@@ -96,11 +107,13 @@ export const feedbackSummaryOutputSchema = z
     summary: z.string().min(1),
     actionItems: z
       .array(
-        z.object({
-          item: z.string().min(1),
-          priority: z.enum(["high", "medium", "low"]),
-          source: z.string().optional(),
-        }),
+        z
+          .object({
+            item: z.string().min(1),
+            priority: z.enum(["high", "medium", "low"]),
+            source: z.string().optional(),
+          })
+          .strict(),
       )
       .min(1, "Minimal 1 action item."),
     handoffNotes: z.string().min(1),
@@ -112,21 +125,25 @@ export const campaignSummaryOutputSchema = z
     summary: z.string().min(1),
     metrics: z
       .array(
-        z.object({
-          metricKey: z.string().min(1),
-          value: z.number(),
-          unit: z.string().min(1),
-          period: z.string().min(1),
-        }),
+        z
+          .object({
+            metricKey: z.string().min(1),
+            value: z.number(),
+            unit: z.string().min(1),
+            period: z.string().min(1),
+          })
+          .strict(),
       )
       .min(1, "Minimal 1 metrik yang dikutip."),
     experiments: z
       .array(
-        z.object({
-          hypothesis: z.string().min(1),
-          metric: z.string().min(1),
-          period: z.string().min(1),
-        }),
+        z
+          .object({
+            hypothesis: z.string().min(1),
+            metric: z.string().min(1),
+            period: z.string().min(1),
+          })
+          .strict(),
       )
       .default([]),
     needsEvaluation: z.array(z.string().min(1)).default([]),

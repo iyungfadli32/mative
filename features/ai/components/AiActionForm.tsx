@@ -58,7 +58,10 @@ export function AiActionForm({
   const contextOptions =
     contextType === "campaign"
       ? campaigns.map((c) => ({ id: c.id, label: c.name }))
-      : items.map((i) => ({ id: i.id, label: `${i.title}${i.brandName ? ` — ${i.brandName}` : ""}` }));
+      : items.map((i) => ({
+          id: i.id,
+          label: `${i.title}${i.brandName ? ` — ${i.brandName}` : ""}`,
+        }));
   return (
     <div className="flex flex-col gap-6">
       <form
@@ -123,16 +126,19 @@ export function AiActionForm({
               <option value="manual">Teks yang diberikan user</option>
             </select>
             <p className="text-xs text-[var(--mt-text-muted)]">
-              Context selalu dari workspace ini + scope brand Anda — AI tidak membaca workspace lain.
+              Context selalu dari workspace ini + scope brand Anda — AI tidak membaca workspace
+              lain.
             </p>
           </div>
           <div className="flex flex-col gap-1.5">
             <label htmlFor="ai-context-id" className="text-sm font-medium text-[var(--mt-text)]">
-              Context
+              {contextType === "comment_thread"
+                ? "Konten (thread komentarnya dirangkum)"
+                : "Context"}
             </label>
             <select
               id="ai-context-id"
-              disabled={disabled}
+              disabled={disabled || contextType === "manual"}
               name="contextId"
               value={contextId}
               onChange={(e) => setContextId(e.target.value)}
@@ -146,7 +152,9 @@ export function AiActionForm({
               ))}
             </select>
             <p className="text-xs text-[var(--mt-text-muted)]">
-              Wajib untuk brief, draft, repurpose, dan rangkuman feedback/campaign.
+              {contextType === "manual"
+                ? "Context diabaikan untuk teks manual — aksi memakai teks sumber di bawah, bukan pilihan di sini."
+                : "Wajib untuk brief, draft, repurpose, dan rangkuman feedback/campaign."}
             </p>
           </div>
           <Input
@@ -247,11 +255,11 @@ export function AiActionForm({
         <ResultMessage state={state} />
       </form>
 
-      {state.draft != null && state.generationId ? (
+      {state.draft != null ? (
         <AiDraftReview
           draft={state.draft}
           feature={submittedFeature}
-          generationId={state.generationId}
+          generationId={state.generationId ?? ""}
           workspaceId={workspaceId}
           contextItemId={submittedContextId}
         />

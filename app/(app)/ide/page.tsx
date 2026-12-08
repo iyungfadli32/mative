@@ -31,6 +31,10 @@ export default async function IdePage({
   const brandFilter = typeof sp.brand === "string" ? sp.brand : "";
   const ownerFilter = typeof sp.owner === "string" ? sp.owner : "";
   const ideaDetailId = typeof sp.idea === "string" ? sp.idea : "";
+  // R-5/R2: prefill dari draft AI (judul + catatan + tag).
+  const prefillTitle = typeof sp.prefillTitle === "string" ? sp.prefillTitle : "";
+  const prefillNotes = typeof sp.prefillNotes === "string" ? sp.prefillNotes : "";
+  const prefillTags = typeof sp.prefillTags === "string" ? sp.prefillTags : "";
   return (
     <PlanningShell
       requestedWorkspaceId={workspaceParam}
@@ -45,6 +49,9 @@ export default async function IdePage({
           brandFilter={brandFilter}
           ownerFilter={ownerFilter}
           ideaDetailId={ideaDetailId}
+          prefillTitle={prefillTitle}
+          prefillNotes={prefillNotes}
+          prefillTags={prefillTags}
         />
       )}
     </PlanningShell>
@@ -58,6 +65,9 @@ async function IdeContent({
   brandFilter,
   ownerFilter,
   ideaDetailId,
+  prefillTitle,
+  prefillNotes,
+  prefillTags,
 }: {
   workspaceId: string;
   role: WorkspaceRole;
@@ -65,6 +75,9 @@ async function IdeContent({
   brandFilter: string;
   ownerFilter: string;
   ideaDetailId: string;
+  prefillTitle: string;
+  prefillNotes: string;
+  prefillTags: string;
 }) {
   const supabase = await getSupabaseServerClient();
   if (!supabase) return <p className="text-sm">Supabase belum dikonfigurasi.</p>;
@@ -98,7 +111,15 @@ async function IdeContent({
         <section className="rounded-2xl border border-[var(--mt-border)] bg-[var(--mt-surface)] p-4">
           <h2 className="font-semibold">Tangkap ide baru</h2>
           <div className="mt-3 max-w-xl">
-            <IdeaForm workspaceId={workspaceId} brands={brands.data} />
+            <IdeaForm
+              workspaceId={workspaceId}
+              brands={brands.data}
+              initial={
+                prefillTitle !== ""
+                  ? { title: prefillTitle, notes: prefillNotes, tags: prefillTags }
+                  : undefined
+              }
+            />
           </div>
         </section>
       ) : (

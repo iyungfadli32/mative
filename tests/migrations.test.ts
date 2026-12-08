@@ -22,7 +22,7 @@ function migrationFiles(): Array<{ name: string; sql: string }> {
 }
 
 describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
-  it("memiliki 54 migrasi berversi berurutan 0001—0054", () => {
+  it("memiliki 55 migrasi berversi berurutan 0001—0055", () => {
     const files = migrationFiles();
     expect(files.map((f) => f.name)).toEqual([
       "0001_profiles.sql",
@@ -79,6 +79,7 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       "0052_batch_r2_low_fixes.sql",
       "0053_publishing_r3_timeouts_queue.sql",
       "0054_batch_r4_analytics_fixes.sql",
+      "0055_batch_r5_ai_low_fixes.sql",
     ]);
   });
 
@@ -179,10 +180,16 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       // (tanpa tabel/policy baru).
       // 0054 hanya menambah tiga trigger hapus-metrik + mendefinisikan ulang
       // soft_delete_content_item + DELETE backfill (tanpa tabel/policy baru).
+      // 0055 hanya menambah kolom matched_patterns + mendefinisikan ulang
+      // RPC log_ai_generation + menulis ulang policy SELECT ai_generations
+      // (tanpa tabel/grant baru).
       if (name === "0053_publishing_r3_timeouts_queue.sql") {
         continue;
       }
       if (name === "0054_batch_r4_analytics_fixes.sql") {
+        continue;
+      }
+      if (name === "0055_batch_r5_ai_low_fixes.sql") {
         continue;
       }
       if (!/create table/i.test(sql)) {
@@ -206,6 +213,9 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       // 0044 hanya mengganti constraint unik dengan indeks unik parsial (tanpa objek/grant baru).
       // (0022) tanpa objek/grant baru.
       // 0053 hanya mendefinisikan ulang fungsi RPC yang SUDAH ada + ALTER FUNCTION + UPDATE backfill (tanpa objek/grant baru).
+      // 0055 hanya menambah kolom matched_patterns + mendefinisikan ulang
+      // RPC log_ai_generation + menulis ulang policy SELECT ai_generations
+      // (tanpa tabel/grant baru).
       if (
         name === "0015_notification_scope_placement.sql" ||
         name === "0019_brands_insert_scope_fix.sql" ||
@@ -214,7 +224,8 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
         name === "0044_batch_s7_invitation_pending_unique.sql" ||
         name === "0047_add_ai_generations_error_message.sql" ||
         name === "0048_drop_obsolete_update_content_item_overload.sql" ||
-        name === "0053_publishing_r3_timeouts_queue.sql"
+        name === "0053_publishing_r3_timeouts_queue.sql" ||
+        name === "0055_batch_r5_ai_low_fixes.sql"
       )
         continue;
       expect(sql, `${name} harus revoke grant default`).toMatch(/revoke all on/i);

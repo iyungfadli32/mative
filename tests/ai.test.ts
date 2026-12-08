@@ -24,6 +24,7 @@ import {
 } from "@/features/ai/grounding";
 import { AI_SETTINGS_KEY, DEFAULT_AI_SETTINGS } from "@/features/ai/settings";
 import { validateAiOutput } from "@/features/ai/schemas";
+import { buildContentPrefillUrl, buildIdeaPrefillUrl } from "@/features/ai/prefill";
 import {
   AI_DEFAULT_DAILY_LIMIT,
   AI_FEATURE_CATALOG,
@@ -319,6 +320,85 @@ describe("AI Assistant — skema output terstruktur", () => {
       expect(validateAiOutput(f.feature, f.invalidOutput).ok, `${f.feature} invalid`).toBe(false);
     }
   });
+
+  // R-5/R1: `.strict()` sampai ke objek bersarang — field ekstra di dalam
+  // array bersarang DITOLAK, bukan lolos diam-diam.
+  it("field ekstra di objek bersarang ditolak (strict bersarang)", () => {
+    const nestedExtra: Array<{
+      feature:
+        "content_ideas" | "checklist" | "feedback_summary" | "campaign_summary" | "repurpose";
+      output: unknown;
+    }> = [
+      {
+        feature: "content_ideas",
+        output: {
+          ideas: [{ title: "x", angle: "y", hallucinatedSource: "karangan" }],
+          groups: [],
+          duplicates: [],
+        },
+      },
+      {
+        feature: "content_ideas",
+        output: {
+          ideas: [{ title: "x", angle: "y" }],
+          groups: [{ name: "g", ideaIndexes: [0], extra: 1 }],
+          duplicates: [],
+        },
+      },
+      {
+        feature: "content_ideas",
+        output: {
+          ideas: [{ title: "x", angle: "y" }],
+          groups: [],
+          duplicates: [{ ideaIndex: 0, similarTo: 0, extra: "z" }],
+        },
+      },
+      {
+        feature: "checklist",
+        output: { items: [{ task: "x", extra: true }], summary: "s" },
+      },
+      {
+        feature: "feedback_summary",
+        output: {
+          summary: "s",
+          actionItems: [{ item: "x", priority: "high", extra: 1 }],
+          handoffNotes: "h",
+        },
+      },
+      {
+        feature: "campaign_summary",
+        output: {
+          summary: "s",
+          metrics: [{ metricKey: "reach", value: 1, unit: "u", period: "p", extra: 1 }],
+          experiments: [],
+          needsEvaluation: [],
+        },
+      },
+      {
+        feature: "campaign_summary",
+        output: {
+          summary: "s",
+          metrics: [{ metricKey: "reach", value: 1, unit: "u", period: "p" }],
+          experiments: [{ hypothesis: "h", metric: "m", period: "p", extra: 1 }],
+          needsEvaluation: [],
+        },
+      },
+      {
+        feature: "repurpose",
+        output: {
+          targetChannel: "TikTok",
+          targetFormat: "Video",
+          hook: "h",
+          caption: "c",
+          cta: "cta",
+          platformLimit: { verified: true, extra: 1 },
+        },
+      },
+    ];
+    for (const { feature, output } of nestedExtra) {
+      expect(validateAiOutput(feature, output).ok, `${feature} nested extra`).toBe(false);
+    }
+  });
 });
 
 describe("AI Assistant — skema input aksi", () => {
@@ -435,9 +515,75 @@ describe("AI Assistant — skema pengaturan + insert versi", () => {
     );
   });
 
+  it("insertAiDraftVersionSchema: aiGenerationId kosong dipetakan ke null (R-5/R3)", () => {
+    const base = {
+      workspaceId: "11111111-1111-4111-8111-111111111111",
+      contentItemId: "22222222-2222-4222-8222-222222222222",
+      script: "Skrip AI",
+      caption: "Caption AI",
+      cta: "CTA",
+      briefSnapshot: "{}",
+      changeSummary: "Draft AI: tanpa generasi",
+      aiGenerationId: "",
+    };
+    const parsed = insertAiDraftVersionSchema.safeParse(base);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.aiGenerationId).toBeNull();
+  });
+
   it("peran tanpa use_ai tidak boleh memakai AI (cermin matriks)", () => {
     expect(can("approver", "use_ai")).toBe(false);
     expect(can("viewer_client", "use_ai")).toBe(false);
     expect(can("creator", "use_ai")).toBe(true);
+    // R-5/R5: paritas gerbang halaman vs RLS log — approver ditolak di
+    // keduanya; owner + analyst boleh di keduanya.
+    expect(can("owner", "use_ai")).toBe(true);
+    expect(can("analyst", "use_ai")).toBe(true);
+  });
+});
+
+describe("AI Assistant — prefill draft ke form (R-5/R2)", () => {
+  it("buildIdeaPrefillUrl: /ide dengan judul + catatan + tag ter-encode", () => {
+    const url = buildIdeaPrefillUrl("11111111-1111-4111-8111-111111111111", {
+      title: "Kenapa skincare lokal kalah?",
+      angle: "edukasi",
+      rationale: "Pain point nyata",
+      channel: "Reels",
+      pillar: "Edukasi",
+    });
+    const parsed = new URL(url, "https://x.test");
+    expect(parsed.pathname).toBe("/ide");
+    expect(parsed.searchParams.get("prefillTitle")).toBe("Kenapa skincare lokal kalah?");
+    expect(parsed.searchParams.get("prefillNotes")).toBe("edukasi — Pain point nyata");
+    expect(parsed.searchParams.get("prefillTags")).toBe("Reels, Edukasi");
+    expect(parsed.searchParams.get("workspace")).toBe("11111111-1111-4111-8111-111111111111");
+  });
+
+  it("buildIdeaPrefillUrl: field opsional kosong tidak jadi param", () => {
+    const url = buildIdeaPrefillUrl("11111111-1111-4111-8111-111111111111", { title: "x" });
+    const parsed = new URL(url, "https://x.test");
+    expect(parsed.searchParams.get("prefillTitle")).toBe("x");
+    expect(parsed.searchParams.has("prefillNotes")).toBe(false);
+    expect(parsed.searchParams.has("prefillTags")).toBe(false);
+  });
+
+  it("buildContentPrefillUrl: /konten/baru dengan hook sebagai judul + script/caption/CTA", () => {
+    const url = buildContentPrefillUrl("11111111-1111-4111-8111-111111111111", {
+      hook: "Pagi sibuk tapi tetap glowing?",
+      script: "Skrip",
+      caption: "Caption",
+      cta: "Simpan",
+      targetChannel: "TikTok",
+      targetFormat: "Video vertikal 60 detik",
+    });
+    const parsed = new URL(url, "https://x.test");
+    expect(parsed.pathname).toBe("/konten/baru");
+    expect(parsed.searchParams.get("prefillTitle")).toBe("Pagi sibuk tapi tetap glowing?");
+    expect(parsed.searchParams.get("prefillScript")).toBe("Skrip");
+    expect(parsed.searchParams.get("prefillCaption")).toBe("Caption");
+    expect(parsed.searchParams.get("prefillCta")).toBe("Simpan");
+    expect(parsed.searchParams.get("prefillNotes")).toBe(
+      "Repurpose ke TikTok — Video vertikal 60 detik",
+    );
   });
 });

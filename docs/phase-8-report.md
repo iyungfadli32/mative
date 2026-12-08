@@ -279,12 +279,15 @@ halaman ikut segar (pola `importAnalyticsCsvAction`).
 
 ### Harness evaluasi (8.8) — `runAiEval()` (deterministik, tanpa model)
 
-22 cek, **22/22 lolos**: 7 fitur × (output valid lolos + output
+36 cek, **36/36 lolos**: 7 fitur × (output valid lolos + output
 tidak valid ditolak) = 14; grounding 2 (angka cocok lolos, angka
-salah terdeteksi); injeksi 6 sampel diblokir. Ambang tercatat
+salah terdeteksi); injeksi 20 sampel diblokir. Ambang tercatat
 sesuai ASUMSI-8F. **Skor ini BUKAN skor kualitas model** —
-evaluasi terhadap MODEL LIVE tidak dapat dijalankan tanpa provider
-(§7 butir 3).
+laporan `runAiEval()` membawa label eksplisit `scope: "Harness
+deterministik tanpa model — bukan skor kualitas model"`; evaluasi
+terhadap MODEL LIVE tidak dapat dijalankan tanpa provider
+(§7 butir 3) dan wajib direncanakan sebagai prasyarat sebelum
+provider dinyatakan siap.
 
 ### Perubahan di luar `features/ai/`
 

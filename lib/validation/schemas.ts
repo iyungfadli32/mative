@@ -1143,7 +1143,13 @@ export const insertAiDraftVersionSchema = z.object({
     .trim()
     .min(1, "Ringkasan perubahan wajib diisi.")
     .max(500, "Ringkasan perubahan maksimal 500 karakter."),
-  aiGenerationId: z.string().uuid("ai_generation_id tidak valid."),
+  // R-5/R3: draft tanpa referensi generasi (log gagal dicatat) tetap bisa
+  // di-insert — string kosong dari form dipetakan ke null (RPC menerima
+  // aiGenerationId null; provenance tercatat "tanpa generasi").
+  aiGenerationId: z.preprocess(
+    (v) => (v === "" ? null : v),
+    z.string().uuid("ai_generation_id tidak valid.").nullable(),
+  ),
 });
 
 // S-1: lupa/reset kata sandi + kirim ulang konfirmasi email.

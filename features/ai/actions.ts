@@ -104,6 +104,8 @@ async function logGeneration(
     outputHash?: string | null;
     usageInputTokens?: number | null;
     usageOutputTokens?: number | null;
+    /** Label pola injeksi yang cocok (R-5/R4) — hanya untuk status blocked. */
+    matchedPatterns?: string[] | null;
   },
 ): Promise<string | undefined> {
   const client = getSupabaseAdminClient() ?? supabase;
@@ -121,6 +123,7 @@ async function logGeneration(
     p_output_hash: row.outputHash ?? null,
     p_usage_input_tokens: row.usageInputTokens ?? null,
     p_usage_output_tokens: row.usageOutputTokens ?? null,
+    p_matched_patterns: row.matchedPatterns ?? [],
   });
   if (error) {
     if (error.message.includes("AI_USAGE_LIMIT")) {
@@ -345,6 +348,7 @@ export async function runAiAction(
       inputReference,
       status: "blocked",
       errorCategory: "prompt_injection",
+      matchedPatterns: scan.matches,
     });
     revalidatePath("/ai");
     return fail(AI_INJECTION_BLOCKED_ID, {
@@ -505,6 +509,21 @@ export async function runAiAction(
     throw error;
   }
   revalidatePath("/ai");
+  // R-5/R3: bila penulisan log gagal, generationId undefined — draft TETAP
+  // ditampilkan (bukan pesan sukses tanpa hasil), dengan catatan jujur
+  // bahwa log gagal dicatat. Kuota TIDAK bertambah karena tidak ada baris
+  // completed yang tercatat; insert tetap bisa tanpa referensi generasi
+  // (RPC menerima aiGenerationId null — provenance "tanpa generasi").
+  if (!generationId) {
+    return ok(
+      "Draft AI siap — tinjau, edit, lalu masukkan sebagai versi baru bila cocok. (Catatan: log generasi gagal dicatat, jadi draft ini tidak punya referensi generasi.)",
+      {
+        draft: validated.data,
+        sourceContext,
+        usage: { used, limit: settings.dailyLimit },
+      },
+    );
+  }
   return ok("Draft AI siap — tinjau, edit, lalu masukkan sebagai versi baru bila cocok.", {
     draft: validated.data,
     generationId,
