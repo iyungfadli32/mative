@@ -10,6 +10,11 @@ begin;
 
 select plan(14);
 
+create or replace function public._set_user(p_user uuid, p_email text default 'test@example.com')
+returns void language sql as $$
+  select set_config('request.jwt.claims', json_build_object('sub', p_user, 'email', p_email)::text, true);
+$$;
+
 -- ================================================================ FIXTURE
 -- Org + workspace milik A (owner), C (approver) sebagai anggota.
 insert into public.organizations (id, slug, name, owner_user_id)
