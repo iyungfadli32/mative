@@ -6,8 +6,9 @@ import { toggleClientCommentsAction, type ProductionActionResult } from "../acti
 
 /**
  * Toggle komentar klien (P3-09, v2 Keputusan #12): hanya owner/admin.
- * Default MATI. Bila menyala, viewer_client boleh berkomentar HANYA pada
- * konten/campaign yang dibagikan eksplisit kepadanya.
+ * Kunci disatukan (F-13, 0050): approval.client_can_comment {"allowed": bool}.
+ * Default MATI. Bila menyala, viewer_client boleh berkomentar HANYA di portal
+ * persetujuan dan pada konten/campaign yang dibagikan eksplisit kepadanya.
  */
 export function ClientCommentsToggle({
   workspaceId,
@@ -27,8 +28,8 @@ export function ClientCommentsToggle({
       <h2 className="font-semibold">Komentar klien — {workspaceName}</h2>
       <p className="mt-1 text-sm text-[var(--mt-text-muted)]">
         Saat ini: <strong>{allowed ? "diizinkan" : "dimatikan"}</strong>. Klien (viewer_client)
-        hanya bisa berkomentar pada konten yang dibagikan eksplisit — dan komentar klien tidak
-        pernah menjadi keputusan approval.
+        hanya bisa berkomentar di portal persetujuan dan pada konten yang dibagikan eksplisit — dan
+        komentar klien tidak pernah menjadi keputusan approval.
       </p>
       <form action={formAction} className="mt-3">
         <input type="hidden" name="workspaceId" value={workspaceId} />

@@ -44,7 +44,7 @@ export default async function PengaturanAnggotaPage({
     // ada FK workspace_members → profiles di skema, jadi PostgREST selalu
     // gagal (PGRST200) dan daftar anggota SELALU kosong sejak Phase 1.
     // display_name diambil lewat query kedua (RLS profiles mengizinkan
-    // profil sendiri + sesama anggota workspace aktif); fallback user_id
+    // profil sendiri + sesama anggota workspace aktif); fallback placeholder
     // bila profil belum ada (akun dibuat via API tanpa upsert profil).
     const userIds = (memberRows ?? []).map((m) => m.user_id as string);
     const nameByUserId = new Map<string, string>();
@@ -62,7 +62,7 @@ export default async function PengaturanAnggotaPage({
     members = (memberRows ?? []).map((m) => ({
       id: m.id as string,
       userId: m.user_id as string,
-      email: nameByUserId.get(m.user_id as string) ?? (m.user_id as string),
+      email: nameByUserId.get(m.user_id as string) ?? "—",
       role: m.workspace_role as WorkspaceRole,
       status: m.membership_status as string,
       brandScope: (m.brand_scope as string[] | null) ?? null,

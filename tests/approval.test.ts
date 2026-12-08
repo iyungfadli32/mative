@@ -15,6 +15,7 @@ import {
   nextStepOrder,
   openStepsAtOrder,
 } from "../features/approval/transitions";
+import { isClientReviewDisableBlocked } from "../features/approval/queries";
 import type { ApprovalDecision, ApprovalStep } from "../features/approval/types";
 
 const step = (over: Partial<ApprovalStep>): ApprovalStep => ({
@@ -184,5 +185,20 @@ describe("critical change (ASUMSI-4.6)", () => {
     expect(
       criticalFieldsChanged(v1, { ...v1, caption: "C2" }, null, null, 1, 1, false, ["script"]),
     ).toEqual([]);
+  });
+});
+
+describe("isClientReviewDisableBlocked — kunci gerbang client review (F-15)", () => {
+  it("terkunci saat gerbang nyala dan ada request client aktif", () => {
+    expect(isClientReviewDisableBlocked(true, false, 1)).toBe(true);
+    expect(isClientReviewDisableBlocked(true, false, 3)).toBe(true);
+  });
+  it("tidak terkunci saat tidak ada request client aktif", () => {
+    expect(isClientReviewDisableBlocked(true, false, 0)).toBe(false);
+  });
+  it("tidak terkunci saat gerbang sudah mati atau tetap nyala", () => {
+    expect(isClientReviewDisableBlocked(false, false, 2)).toBe(false);
+    expect(isClientReviewDisableBlocked(true, true, 2)).toBe(false);
+    expect(isClientReviewDisableBlocked(false, true, 0)).toBe(false);
   });
 });

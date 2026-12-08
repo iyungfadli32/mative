@@ -33,6 +33,7 @@ import {
 } from "@/lib/validation/schemas";
 import { getCallerRole, PLANNING_TABLES_UNAVAILABLE_ID } from "@/features/planning/context";
 import type { ApprovalRpcResult } from "./types";
+import { countActiveClientRequests, isClientReviewDisableBlocked } from "./queries";
 
 export type ApprovalActionResult = {
   ok: boolean;
@@ -323,11 +324,38 @@ export async function updateApprovalSettingsAction(
     .from("workspace_settings")
     .select("key, value_json")
     .eq("workspace_id", parsed.data.workspaceId)
-    .in("key", ["approval.allow_self_approval", "approval.critical_fields"]);
+    .in("key", [
+      "approval.allow_self_approval",
+      "approval.client_can_comment",
+      "approval.client_review_enabled",
+      "approval.critical_fields",
+    ]);
   const beforeSettings: Record<string, unknown> = {};
   for (const row of currentSettings ?? []) {
     beforeSettings[row.key] = row.value_json;
   }
+  // F-15: kunci gerbang client review selama ada request client aktif —
+  // mematikan gerbang tidak membekukan request yang sedang berjalan.
+  const currentClientReview = beforeSettings["approval.client_review_enabled"] as
+    { enabled?: boolean } | undefined;
+  const currentlyClientReviewEnabled = currentClientReview?.enabled === true;
+  const requestedClientReviewEnabled = parsed.data.clientReviewEnabled === "true";
+  if (parsed.data.clientReviewEnabled === "false" && currentlyClientReviewEnabled) {
+    const activeClientRequests = await countActiveClientRequests(supabase, parsed.data.workspaceId);
+    if (activeClientRequests === null)
+      return fail("Tidak bisa memeriksa request klien yang masih aktif. Coba lagi.");
+    if (
+      isClientReviewDisableBlocked(
+        currentlyClientReviewEnabled,
+        requestedClientReviewEnabled,
+        activeClientRequests,
+      )
+    )
+      return fail(
+        `Tidak bisa mematikan review klien: ada ${activeClientRequests} request klien yang masih aktif. Selesaikan atau batalkan dulu — pembatalan akan memberi tahu pengaju.`,
+      );
+  }
+
   const rows: { workspace_id: string; key: string; value_json: unknown }[] = [];
   if (parsed.data.clientReviewEnabled !== "") {
     rows.push({

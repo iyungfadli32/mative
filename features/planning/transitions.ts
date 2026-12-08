@@ -113,11 +113,6 @@ export function validDistributionTargets(from: DistributionStatus): Distribution
   return DISTRIBUTION_STATUSES.filter((to) => isValidDistributionTransition(from, to));
 }
 
-/** Apakah status ini terminal (tidak bisa maju lagi)? */
-export function isTerminalProductionStatus(status: ProductionStatus): boolean {
-  return status === "archived";
-}
-
 // --- Izin perencanaan (cermin server; penegakan sesungguhnya di RLS + RPC) ---
 
 /** Role yang boleh mengelola brand/channel (Dok 06 §3: owner/admin/manager). */

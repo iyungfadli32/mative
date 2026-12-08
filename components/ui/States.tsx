@@ -7,12 +7,14 @@ export function EmptyState({
   description,
   actionLabel,
   onAction,
+  actionHref,
   icon = "📭",
 }: {
   title: string;
   description: string;
   actionLabel?: string;
   onAction?: () => void;
+  actionHref?: string;
   icon?: string;
 }) {
   return (
@@ -25,6 +27,11 @@ export function EmptyState({
       </span>
       <h3 className="text-base font-semibold text-[var(--mt-text)]">{title}</h3>
       <p className="max-w-md text-sm text-[var(--mt-text-muted)]">{description}</p>
+      {actionLabel && actionHref ? (
+        <Button variant="secondary" size="sm" className="mt-2" href={actionHref}>
+          {actionLabel}
+        </Button>
+      ) : null}
       {actionLabel && onAction ? (
         <Button variant="secondary" size="sm" className="mt-2" onClick={onAction}>
           {actionLabel}

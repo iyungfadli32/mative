@@ -15,6 +15,7 @@ import {
   isValidTaskTransition,
   validTaskTargets,
 } from "@/features/production/transitions";
+import { parseAssetSort } from "@/features/production/queries";
 import {
   assetConfirmUploadSchema,
   assetConfirmVersionUploadSchema,
@@ -287,15 +288,15 @@ describe("skema Zod upload signed URL (perbaikan (c) K-1)", () => {
     expect(
       assetPrepareUploadSchema.safeParse({ ...validPrepare, mimeType: "text/plain" }).success,
     ).toBe(false);
-    expect(
-      assetPrepareUploadSchema.safeParse({ ...validPrepare, fileName: "   " }).success,
-    ).toBe(false);
+    expect(assetPrepareUploadSchema.safeParse({ ...validPrepare, fileName: "   " }).success).toBe(
+      false,
+    );
     expect(
       assetPrepareUploadSchema.safeParse({ ...validPrepare, workspaceId: "bukan-uuid" }).success,
     ).toBe(false);
-    expect(
-      assetPrepareUploadSchema.safeParse({ ...validPrepare, byteSize: 0 }).success,
-    ).toBe(false);
+    expect(assetPrepareUploadSchema.safeParse({ ...validPrepare, byteSize: 0 }).success).toBe(
+      false,
+    );
   });
 
   it("assetConfirmUploadSchema menerima pasangan asset + workspace yang valid", () => {
@@ -416,10 +417,9 @@ describe("skema Zod pemulihan unggah + versioning aset (perbaikan (c) T-1/T-3)",
         olderThanMinutes: 60,
       }).success,
     ).toBe(true);
-    expect(
-      sweepStaleAssetUploadsSchema.safeParse({ workspaceId: ws }).data
-        ?.olderThanMinutes,
-    ).toBe(60);
+    expect(sweepStaleAssetUploadsSchema.safeParse({ workspaceId: ws }).data?.olderThanMinutes).toBe(
+      60,
+    );
   });
 
   it("sweepStaleAssetUploadsSchema menolak olderThanMinutes 0", () => {
@@ -429,5 +429,22 @@ describe("skema Zod pemulihan unggah + versioning aset (perbaikan (c) T-1/T-3)",
         olderThanMinutes: 0,
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("parseAssetSort — urut Pustaka (R-1 b R-3)", () => {
+  it("menerima keempat nilai urut yang sah", () => {
+    expect(parseAssetSort("terbaru")).toBe("terbaru");
+    expect(parseAssetSort("terlama")).toBe("terlama");
+    expect(parseAssetSort("nama-az")).toBe("nama-az");
+    expect(parseAssetSort("nama-za")).toBe("nama-za");
+  });
+
+  it("mengembalikan terbaru untuk nilai tak dikenal atau kosong", () => {
+    expect(parseAssetSort(undefined)).toBe("terbaru");
+    expect(parseAssetSort(null)).toBe("terbaru");
+    expect(parseAssetSort("")).toBe("terbaru");
+    expect(parseAssetSort("acak")).toBe("terbaru");
+    expect(parseAssetSort(42)).toBe("terbaru");
   });
 });

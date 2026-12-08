@@ -12,7 +12,11 @@ import {
   listWorkspaceMembers,
 } from "@/features/planning/queries";
 import { PLANNING_TABLES_UNAVAILABLE_ID } from "@/features/planning/context";
-import { carrySearchParams, parsePlanningFilters } from "@/features/planning/search";
+import {
+  carrySearchParams,
+  hasActivePlanningFilters,
+  parsePlanningFilters,
+} from "@/features/planning/search";
 import { canSchedule } from "@/features/planning/transitions";
 import { dateKeyInTimezone } from "@/features/planning/calendar";
 import {
@@ -72,6 +76,7 @@ async function KalenderContent({
     if (typeof v === "string") params.set(k, v);
   }
   const filters = parsePlanningFilters(params, workspaceId);
+  const hasActiveFilters = hasActivePlanningFilters(filters);
   // Batch 4 (T-8): parameter aktif yang dibawa FilterBar sebagai hidden
   // input agar filter tidak hilang saat form dikirim. carried sengaja
   // mengecualikan field yang dirender sebagai kontrol terlihat (mis.
@@ -235,9 +240,23 @@ async function KalenderContent({
       />
       {items.data.length === 0 && !unavailable ? (
         <EmptyState
-          title="Belum ada konten terjadwal"
-          description="Buat konten dan tambahkan placement dengan jadwal — kalender akan menampilkan placement yang sama dengan yang ada di board."
+          title={
+            hasActiveFilters
+              ? "Belum ada konten terjadwal yang cocok"
+              : "Belum ada konten terjadwal"
+          }
+          description={
+            hasActiveFilters
+              ? "Ubah filter atau reset filter untuk melihat konten lain."
+              : "Buat konten dan tambahkan placement dengan jadwal — kalender akan menampilkan placement yang sama dengan yang ada di board."
+          }
           icon="📅"
+          actionLabel={hasActiveFilters ? "Reset filter" : undefined}
+          actionHref={
+            hasActiveFilters
+              ? `/kalender?workspace=${workspaceId}&month=${filters.month}&view=${view}`
+              : undefined
+          }
         />
       ) : (
         <CalendarClient

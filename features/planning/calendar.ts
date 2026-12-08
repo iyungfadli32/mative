@@ -144,7 +144,7 @@ export type Placeable = {
   social_channel_id: string;
   scheduled_at: string | null;
   content_item_id: string;
-  // S-2 (batch S-6): status distribusi — dipakai groupPlacementsByDate untuk
+  // S-2 (batch S-6): status distribusi — dipakai halaman kalender untuk
   // mengecualikan placement yang dibatalkan/gagal dari tile terjadwal.
   distribution_status?: string | null;
 };
@@ -176,30 +176,6 @@ export function findCollision(
       return Math.abs(candidate - target) < windowMinutes * 60_000;
     }) ?? null
   );
-}
-
-/** Kelompokkan placement terjadwal per kunci tanggal (di timezone workspace). */
-export function groupPlacementsByDate(
-  placements: Placeable[],
-  timeZone: string = DEFAULT_TIMEZONE,
-): Map<string, Placeable[]> {
-  const map = new Map<string, Placeable[]>();
-  for (const p of placements) {
-    if (!p.scheduled_at) continue;
-    // S-2 (batch S-6): placement yang dibatalkan/gagal bukan lagi terjadwal.
-    if (p.distribution_status === "cancelled" || p.distribution_status === "failed") continue;
-    const key = dateKeyInTimezone(p.scheduled_at, timeZone);
-    if (!key) continue;
-    const list = map.get(key) ?? [];
-    list.push(p);
-    map.set(key, list);
-  }
-  return map;
-}
-
-/** Placement tanpa jadwal (backlog unscheduled). */
-export function unscheduledPlacements(placements: Placeable[]): Placeable[] {
-  return placements.filter((p) => !p.scheduled_at);
 }
 
 /** Label bulan Bahasa Indonesia (untuk header kalender). */

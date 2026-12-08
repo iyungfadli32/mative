@@ -43,7 +43,8 @@ export type Capability =
   | "export_data"
   | "use_ai"
   | "manage_ai_settings"
-  | "view_portal_shared";
+  | "view_portal_shared"
+  | "manage_portal_shares";
 
 /**
  * Matriks Dok 06 §3. Nilai:
@@ -256,6 +257,17 @@ export const PERMISSION_MATRIX: Record<
     approver: false,
     analyst: false,
     viewer_client: "shared", // P1-16: hanya resource yang dibagikan eksplisit
+  },
+  manage_portal_shares: {
+    owner: true,
+    admin: true,
+    manager: true,
+    strategist: false,
+    creator: false,
+    editor: false,
+    approver: false,
+    analyst: false,
+    viewer_client: false,
   },
 };
 

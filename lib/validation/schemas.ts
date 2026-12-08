@@ -10,7 +10,10 @@ import { ALLOWED_ASSET_MIME_TYPES, MAX_ASSET_BYTES } from "@/features/production
 
 export const emailSchema = z.string().email("Masukkan alamat email yang valid.");
 
-export const passwordSchema = z.string().min(8, "Kata sandi minimal 8 karakter.");
+export const passwordSchema = z
+  .string()
+  .min(8, "Kata sandi minimal 8 karakter.")
+  .max(128, "Kata sandi maksimal 128 karakter.");
 
 export const signUpSchema = z.object({
   email: emailSchema,

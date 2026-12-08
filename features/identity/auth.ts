@@ -14,10 +14,8 @@ import { envStatus, SUPABASE_NOT_CONFIGURED_ID } from "@/lib/env";
  * Server actions auth — features/identity/auth.ts (P1-07).
  * Cookie-based SSR via Supabase Auth. Default aman provider (P1-A4):
  * tanpa MFA wajib, tanpa kebijakan kata sandi kustom.
- * Revokasi sesi seketika mengikuti kemampuan provider — bila tidak
- * didukung, itu known limitation (lihat laporan fase).
- */
-
+ * Keluar memakai scope "global" (signOutAction): semua sesi dicabut.
+ *  */
 export type ActionResult = { ok: boolean; message: string };
 
 /** Signature (prevState, formData) sesuai useActionState React 19. */
@@ -46,7 +44,7 @@ export async function signUpAction(
   }
   const supabase = await getSupabaseServerClient();
   if (!supabase) return { ok: false, message: SUPABASE_NOT_CONFIGURED_ID };
-  const { error } = await supabase.auth.signUp({
+  const { error, data } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
     options: {
@@ -58,6 +56,10 @@ export async function signUpAction(
     console.error("[auth] signUp gagal", error.message);
     return { ok: false, message: GENERIC_SIGNUP_MESSAGE };
   }
+  if (data.user)
+    await supabase
+      .from("profiles")
+      .upsert({ id: data.user.id, display_name: parsed.data.displayName }, { onConflict: "id" });
   return { ok: true, message: "Akun dibuat. Periksa email Anda bila verifikasi diminta." };
 }
 
@@ -103,7 +105,7 @@ export async function signInAction(
 
 export async function signOutAction(): Promise<void> {
   const supabase = await getSupabaseServerClient();
-  if (supabase) await supabase.auth.signOut();
+  if (supabase) await supabase.auth.signOut({ scope: "global" });
   redirect("/masuk");
 }
 
@@ -162,10 +164,9 @@ export async function requestPasswordResetAction(
   if (!supabase) {
     return { ok: false, message: "Layanan autentikasi belum dikonfigurasi." };
   }
-  const { error } = await supabase.auth.resetPasswordForEmail(
-    parsed.data.email,
-    { redirectTo: authCallbackUrl("/reset-password") },
-  );
+  const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
+    redirectTo: authCallbackUrl("/reset-password"),
+  });
   if (error) {
     console.error("[auth] minta reset kata sandi gagal", error.message);
   }

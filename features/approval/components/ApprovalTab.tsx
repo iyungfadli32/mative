@@ -210,7 +210,7 @@ export async function ApprovalTab({
             {activeRequest.request_type === "client" ? "client review" : "review internal"})
           </p>
           <p className="mt-1 text-sm text-[var(--mt-text-muted)]">
-            Diajukan oleh {names.get(activeRequest.submitted_by) ?? activeRequest.submitted_by} •{" "}
+            Diajukan oleh {names.get(activeRequest.submitted_by) ?? "—"} •{" "}
             {new Date(activeRequest.submitted_at).toLocaleString("id-ID")}
           </p>
           {decisions.length > 0 ? (

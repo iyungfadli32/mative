@@ -3,7 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import type { WorkspaceMembership } from "../types";
 
-/** Pindah workspace sambil mempertahankan filter lain di URL (P2-13). */
+/** Pindah workspace: filter terikat workspace direset, filter umum dipertahankan (P2-13). */
 export function WorkspaceSwitcher({
   workspaces,
   currentWorkspaceId,
@@ -23,6 +23,18 @@ export function WorkspaceSwitcher({
         onChange={(e) => {
           const params = new URLSearchParams(searchParams.toString());
           params.set("workspace", e.target.value);
+          // Reset filter yang terikat workspace lama (brand, channel, pilar, campaign, owner, detail).
+          for (const key of [
+            "brandId",
+            "channelId",
+            "pillarId",
+            "campaignId",
+            "ownerId",
+            "idea",
+            "tab",
+          ]) {
+            params.delete(key);
+          }
           router.push(`?${params.toString()}`);
         }}
         className="h-9 rounded-[10px] border border-[var(--mt-border)] bg-[var(--mt-surface)] px-2 text-sm"

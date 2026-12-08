@@ -3,6 +3,8 @@
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { resourceShareSchema } from "@/lib/validation/schemas";
 import { SUPABASE_NOT_CONFIGURED_ID } from "@/lib/env";
+import { can, type WorkspaceRole } from "@/lib/permissions";
+import { getCallerRole } from "@/features/planning/context";
 
 /**
  * Portal klien — features/portal/actions.ts (P1-16, Keputusan #12).
@@ -73,6 +75,12 @@ export async function shareResourceAction(formData: FormData): Promise<ActionRes
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, message: "Anda harus masuk dulu." };
+  const role = (await getCallerRole(parsed.data.workspaceId, user.id)) as WorkspaceRole | null;
+  if (!role || !can(role, "manage_portal_shares"))
+    return {
+      ok: false,
+      message: "Hanya owner, admin, atau manajer workspace yang dapat membagikan resource.",
+    };
   const { error } = await supabase.from("resource_shares").insert({
     workspace_id: parsed.data.workspaceId,
     resource_type: parsed.data.resourceType,
@@ -91,6 +99,22 @@ export async function shareResourceAction(formData: FormData): Promise<ActionRes
 export async function unshareResourceAction(shareId: string): Promise<ActionResult> {
   const supabase = await getSupabaseServerClient();
   if (!supabase) return { ok: false, message: SUPABASE_NOT_CONFIGURED_ID };
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, message: "Anda harus masuk dulu." };
+  const { data: share } = await supabase
+    .from("resource_shares")
+    .select("workspace_id")
+    .eq("id", shareId)
+    .maybeSingle();
+  if (!share) return { ok: false, message: "Share tidak ditemukan." };
+  const role = (await getCallerRole(share.workspace_id, user.id)) as WorkspaceRole | null;
+  if (!role || !can(role, "manage_portal_shares"))
+    return {
+      ok: false,
+      message: "Hanya owner, admin, atau manajer workspace yang dapat mencabut share.",
+    };
   const { error } = await supabase.from("resource_shares").delete().eq("id", shareId);
   if (error) {
     console.error("[portal] gagal mencabut share", error.message);

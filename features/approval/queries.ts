@@ -297,6 +297,39 @@ export async function isClientReviewEnabled(
   return row?.value_json?.enabled === true;
 }
 
+/** Status request approval yang masih aktif (belum selesai/dibatalkan). */
+const ACTIVE_APPROVAL_REQUEST_STATUSES = ["submitted", "in_review", "reapproval_required"] as const;
+
+/**
+ * Hitung request client yang masih aktif di workspace ini (F-15).
+ * Mengembalikan null bila query gagal — pemanggil harus gagal tertutup (jangan izinkan mematikan gerbang tanpa kepastian).
+ */
+export async function countActiveClientRequests(
+  supabase: SupabaseClient,
+  workspaceId: string,
+): Promise<number | null> {
+  const { count, error } = await supabase
+    .from("approval_requests")
+    .select("id", { count: "exact", head: true })
+    .eq("workspace_id", workspaceId)
+    .eq("request_type", "client")
+    .in("status", [...ACTIVE_APPROVAL_REQUEST_STATUSES]);
+  if (error) return null;
+  return count ?? 0;
+}
+
+/**
+ * Apakah mematikan gerbang client review harus ditolak? (F-15, murni.)
+ * Terkunci hanya pada transisi nyala ke mati selagi ada request client aktif.
+ */
+export function isClientReviewDisableBlocked(
+  currentlyEnabled: boolean,
+  requestedEnabled: boolean,
+  activeClientRequests: number,
+): boolean {
+  return currentlyEnabled && requestedEnabled === false && activeClientRequests > 0;
+}
+
 /** Apakah workspace mengizinkan komentar klien di portal? (default TIDAK.) */
 // Batch 5 (0031) F-03: setelan workspace allow_self_approval (default: mati).
 export async function isSelfApprovalAllowed(

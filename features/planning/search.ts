@@ -6,6 +6,8 @@
  * selalu dibawa). Fungsi di sini MURNI agar bisa di-unit-test.
  */
 
+import { currentMonthKey } from "@/lib/time";
+
 export type PlanningFilters = {
   workspaceId: string;
   /** Kata kunci pencarian bebas (judul/nama). */
@@ -60,6 +62,25 @@ const PARAM_KEYS: Array<keyof Omit<PlanningFilters, "workspaceId" | "unscheduled
 ];
 
 /** Baca filter dari URLSearchParams (halaman server meneruskan searchParams). */
+// Ada filter penyaring daftar yang aktif (bukan navigasi: workspaceId dan month).
+export function hasActivePlanningFilters(f: PlanningFilters): boolean {
+  return (
+    [
+      f.q,
+      f.brandId,
+      f.channelId,
+      f.platform,
+      f.format,
+      f.productionStatus,
+      f.distributionStatus,
+      f.pillarId,
+      f.campaignId,
+      f.ownerId,
+      f.priority,
+    ].some(Boolean) || f.unscheduledOnly
+  );
+}
+
 export function parsePlanningFilters(
   params: URLSearchParams | Record<string, string | string[] | undefined>,
   workspaceId: string,
@@ -75,10 +96,9 @@ export function parsePlanningFilters(
   }
   filters.unscheduledOnly = get("unscheduledOnly") === "1";
   filters.includeArchived = get("includeArchived") === "1";
-  // Bulan default: bulan berjalan (format YYYY-MM).
+  // Bulan default: bulan berjalan di zona waktu default (bukan UTC).
   if (!filters.month) {
-    const now = new Date();
-    filters.month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+    filters.month = currentMonthKey();
   }
   return filters;
 }

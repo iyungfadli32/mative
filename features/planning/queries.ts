@@ -14,7 +14,6 @@ import type {
   Brand,
   Campaign,
   ContentItemWithRelations,
-  ContentPlacement,
   ContentStatusEvent,
   ContentVersion,
   Idea,
@@ -304,18 +303,6 @@ export async function getContentItemDetail(
   return { item, versions, events, tags };
 }
 
-export async function listPlacementsForCalendar(
-  supabase: SupabaseClient,
-  filters: PlanningFilters,
-): Promise<QueryResult<ContentPlacement[]>> {
-  // Kalender membaca record kanonis yang sama (content_items + placements) —
-  // TIDAK ADA tabel kalender terpisah (R2-01).
-  const items = await listContentItems(supabase, filters);
-  if (items.error) return { data: [], error: items.error, unavailable: items.unavailable };
-  const placements = items.data.flatMap((item) => item.placements ?? []);
-  return { data: placements, error: null, unavailable: false };
-}
-
 export type SearchHit = {
   kind: "content" | "campaign" | "idea" | "brand";
   id: string;
@@ -526,13 +513,13 @@ async function fetchWorkspaceMembers(
     const names = new Map(
       ((profiles ?? []) as Array<{ id: string; display_name: string | null }>).map((p) => [
         p.id,
-        p.display_name ?? p.id,
+        p.display_name ?? "—",
       ]),
     );
     return (data as Array<{ user_id: string; workspace_role: string }>).map((r) => ({
       userId: r.user_id,
       role: r.workspace_role,
-      displayName: names.get(r.user_id) ?? r.user_id,
+      displayName: names.get(r.user_id) ?? "—",
     }));
   } catch {
     return [];

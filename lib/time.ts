@@ -58,6 +58,21 @@ function timezoneOffsetMs(timeZone: string, utcMs: number): number {
  * volume agar job yang dijadwalkan 21 Nov 00:30 WIB tidak jatuh ke
  * 20 Nov menurut UTC (F-14).
  */
+// Bulan berjalan (YYYY-MM) di zona waktu tertentu: bulan default kalender (bukan UTC).
+export function currentMonthKey(
+  timeZone: string = DEFAULT_TIMEZONE,
+  now: Date = new Date(),
+): string {
+  const p = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(now);
+  const y = p.find((x) => x.type === "year")?.value ?? "1970";
+  const m = p.find((x) => x.type === "month")?.value ?? "01";
+  return y + "-" + m;
+}
+
 export function localDayStartUtc(date: string, timezone: string = DEFAULT_TIMEZONE): string {
   const [y, m, d] = date.split("-").map(Number);
   if (!y || !m || !d) return `${date}T00:00:00.000Z`;

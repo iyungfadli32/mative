@@ -19,7 +19,7 @@ export function StatusHistory({
   }
   const actorName = (actorId: string | null) => {
     if (!actorId) return "—";
-    return members.find((m) => m.userId === actorId)?.displayName ?? actorId;
+    return members.find((m) => m.userId === actorId)?.displayName ?? "—";
   };
   return (
     <ol className="flex flex-col gap-3">

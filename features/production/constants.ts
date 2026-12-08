@@ -108,3 +108,7 @@ export const EDITOR_TAB_LABELS: Record<EditorTab, string> = {
   versions: "Versi",
   approval: "Persetujuan",
 };
+
+/** Pesan bila tabel Produksi belum tersedia di database live. */
+export const PRODUCTION_TABLES_UNAVAILABLE_ID =
+  "Tabel Produksi (migrasi 0009) belum diterapkan ke database ini — minta koordinator menjalankan docs/phase-3-report.md §8, lalu muat ulang halaman ini.";

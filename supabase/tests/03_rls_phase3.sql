@@ -295,7 +295,7 @@ select is_empty(
 -- ============================================================================
 -- TES 7 (P3-A4, gerbang ganda komentar klien): viewer_client boleh
 -- berkomentar HANYA bila target dibagikan DAN workspace mengizinkan
--- (allow_client_comments). Setting masih TIDAK ADA → ditolak 42501.
+-- (approval.client_can_comment {"allowed": bool}, disatukan 0050/F-13). Setting masih TIDAK ADA → ditolak 42501.
 -- Lalu setting dinyalakan (sebagai postgres) → boleh.
 -- ============================================================================
 select throws_ok(
@@ -307,7 +307,7 @@ select throws_ok(
 );
 reset role;
 insert into public.workspace_settings (workspace_id, key, value_json)
-values ('b0000000-0000-0000-0000-000000000001', 'allow_client_comments', 'true'::jsonb)
+values ('b0000000-0000-0000-0000-000000000001', 'approval.client_can_comment', '{"allowed": true}'::jsonb)
 on conflict (workspace_id, key) do nothing;
 set local role authenticated;
 select _set_user(:'user_b');
@@ -320,10 +320,28 @@ select isnt_empty(
   $$ select 1 from public.comments where id = 'a4000000-0000-0000-0000-000000000003' $$,
   'T7c ALLOW: komentar klien yang diizinkan tersimpan dan bisa dibaca'
 );
+-- T7d (F-13/0050): kunci lama allow_client_comments tidak lagi mengizinkan.
+reset role;
+delete from public.workspace_settings where workspace_id = 'b0000000-0000-0000-0000-000000000001' and key = 'approval.client_can_comment';
+insert into public.workspace_settings (workspace_id, key, value_json)
+values ('b0000000-0000-0000-0000-000000000001', 'allow_client_comments', 'true'::jsonb)
+on conflict (workspace_id, key) do nothing;
+set local role authenticated;
+select _set_user(:'user_b');
+select throws_ok(
+  format($f$insert into public.comments (workspace_id, target_type, target_id, body, author_user_id)
+    values ('b0000000-0000-0000-0000-000000000001', 'content_item', 'd0000000-0000-0000-0000-000000000001', 'Komentar klien kunci lama', %L)$f$, :'user_b'),
+  '42501',
+  'new row violates row-level security policy for table "comments"',
+  'T7d DENY: kunci lama allow_client_comments tidak lagi mengizinkan komentar (F-13/0050)'
+);
+reset role;
+delete from public.workspace_settings where workspace_id = 'b0000000-0000-0000-0000-000000000001' and key = 'allow_client_comments';
+set local role authenticated;
 -- Bersihkan share + setting + komentar klien, kembalikan role creator.
 reset role;
 delete from public.comments where id = 'a4000000-0000-0000-0000-000000000003';
-delete from public.workspace_settings where workspace_id = 'b0000000-0000-0000-0000-000000000001' and key = 'allow_client_comments';
+delete from public.workspace_settings where workspace_id = 'b0000000-0000-0000-0000-000000000001' and key in ('approval.client_can_comment', 'allow_client_comments');
 delete from public.resource_shares where id = 'c0000000-0000-0000-0000-000000000001';
 update public.workspace_members set workspace_role = 'creator'
 where workspace_id = 'b0000000-0000-0000-0000-000000000001' and user_id = :'user_b';

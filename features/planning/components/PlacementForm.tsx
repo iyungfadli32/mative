@@ -82,7 +82,8 @@ export function PlacementForm({
             <option key={c.id} value={c.id}>
               {PLATFORM_LABELS[c.platform as keyof typeof PLATFORM_LABELS] ?? c.platform}
               {c.account_name ? ` — ${c.account_name}` : ""}
-              {c.handle ? ` (${c.handle})` : ""} · belum terhubung
+              {c.handle ? ` (${c.handle})` : ""}
+              {c.connection_status === "manual" ? " · manual" : " · belum terhubung"}
             </option>
           ))}
         </select>

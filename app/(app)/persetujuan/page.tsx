@@ -4,6 +4,7 @@ import { PLANNING_TABLES_UNAVAILABLE_ID } from "@/features/planning/context";
 import type { WorkspaceRole } from "@/lib/permissions";
 import {
   approvalMemberNames,
+  countActiveClientRequests,
   getCriticalFields,
   isClientCommentAllowed,
   isClientReviewEnabled,
@@ -151,7 +152,7 @@ async function PersetujuanContent({
       contentTitle: item?.title ?? request.target_id,
       contentProductionStatus: item?.production_status ?? "-",
       versionNumber: version?.version_number ?? null,
-      submittedByName: names.get(request.submitted_by) ?? request.submitted_by,
+      submittedByName: names.get(request.submitted_by) ?? "—",
       canDecide:
         request.status === "in_review" &&
         atOrder.some(
@@ -171,14 +172,21 @@ async function PersetujuanContent({
   });
 
   const canManage = ["owner", "admin", "manager"].includes(role);
-  const [clientReviewEnabled, clientCanComment, criticalFields, allowSelfApproval] = canManage
+  const [
+    clientReviewEnabled,
+    clientCanComment,
+    criticalFields,
+    allowSelfApproval,
+    activeClientRequests,
+  ] = canManage
     ? await Promise.all([
         isClientReviewEnabled(supabase, workspaceId),
         isClientCommentAllowed(supabase, workspaceId),
         getCriticalFields(supabase, workspaceId),
         isSelfApprovalAllowed(supabase, workspaceId),
+        countActiveClientRequests(supabase, workspaceId),
       ])
-    : [false, false, [] as string[], false];
+    : [false, false, [] as string[], false, 0];
 
   return (
     <div className="flex flex-col gap-4">
@@ -187,6 +195,7 @@ async function PersetujuanContent({
         <ApprovalSettingsForm
           workspaceId={workspaceId}
           clientReviewEnabled={clientReviewEnabled}
+          activeClientRequests={activeClientRequests ?? 0}
           clientCanComment={clientCanComment}
           allowSelfApproval={allowSelfApproval}
           criticalFields={criticalFields}

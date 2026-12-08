@@ -16,7 +16,11 @@ import {
   listPillars,
 } from "@/features/planning/queries";
 import { PLANNING_TABLES_UNAVAILABLE_ID } from "@/features/planning/context";
-import { carrySearchParams, parsePlanningFilters } from "@/features/planning/search";
+import {
+  carrySearchParams,
+  hasActivePlanningFilters,
+  parsePlanningFilters,
+} from "@/features/planning/search";
 import { canCreateEditContent } from "@/features/planning/transitions";
 import { PRODUCTION_STATUS_LABELS, PLATFORM_LABELS } from "@/features/planning/constants";
 import type { WorkspaceRole } from "@/lib/permissions";
@@ -65,6 +69,7 @@ async function KontenContent({
     if (typeof v === "string") params.set(k, v);
   }
   const filters = parsePlanningFilters(params, workspaceId);
+  const hasActiveFilters = hasActivePlanningFilters(filters);
   const [brands, campaigns, pillars, audiences, items] = await Promise.all([
     listBrands(supabase, workspaceId),
     listCampaigns(supabase, workspaceId),
@@ -172,9 +177,15 @@ async function KontenContent({
       ) : null}
       {items.data.length === 0 && !unavailable ? (
         <EmptyState
-          title="Belum ada konten"
-          description="Buat konten pertama — kalender dan board akan membaca konten yang sama."
+          title={hasActiveFilters ? "Belum ada konten yang cocok" : "Belum ada konten"}
+          description={
+            hasActiveFilters
+              ? "Ubah filter atau reset filter untuk melihat konten lain."
+              : "Buat konten pertama — kalender dan board akan membaca konten yang sama."
+          }
           icon="📝"
+          actionLabel={hasActiveFilters ? "Reset filter" : undefined}
+          actionHref={hasActiveFilters ? `/konten?workspace=${workspaceId}` : undefined}
         />
       ) : (
         <ul className="flex flex-col gap-3">

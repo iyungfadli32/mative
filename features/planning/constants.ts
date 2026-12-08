@@ -202,8 +202,5 @@ export const PILLAR_COLOR_TOKENS = [
 ] as const;
 export type PillarColorToken = (typeof PILLAR_COLOR_TOKENS)[number];
 
-/** WIP limit board default: tanpa batas (P2-A6). */
-export const DEFAULT_WIP_LIMIT: number | null = null;
-
 /** Label zona waktu default workspace. */
 export const DEFAULT_WORKSPACE_TIMEZONE = "Asia/Jakarta";

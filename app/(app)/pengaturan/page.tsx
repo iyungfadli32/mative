@@ -78,6 +78,24 @@ export default async function PengaturanPage() {
             ))}
         </div>
       ) : null}
+      <div className="mt-6 flex flex-col gap-4">
+        <h2 className="text-lg font-bold">Keamanan</h2>
+        <div className="rounded-2xl border border-[var(--mt-border)] bg-[var(--mt-surface)] p-5">
+          <h3 className="font-semibold">Keluar dari semua perangkat</h3>
+          <p className="mt-1 text-sm text-[var(--mt-text-muted)]">
+            Mengakhiri semua sesi yang sedang masuk di semua perangkat — termasuk perangkat ini.
+            Gunakan bila perangkat hilang atau ada sesi yang tidak dikenal.
+          </p>
+          <form action={signOutAction} className="mt-4">
+            <button
+              type="submit"
+              className="rounded-md border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 py-2 text-sm font-semibold"
+            >
+              Keluar dari semua perangkat
+            </button>
+          </form>
+        </div>
+      </div>
     </AppShell>
   );
 }

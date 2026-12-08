@@ -89,7 +89,7 @@ export default async function DashboardPage({
       );
       pendingApprovals = requests.map((r) => ({
         title: titleById.get(r.target_id) ?? r.target_id,
-        submittedBy: names.get(r.submitted_by) ?? r.submitted_by,
+        submittedBy: names.get(r.submitted_by) ?? "—",
         age: formatAge(r.submitted_at),
       }));
     }

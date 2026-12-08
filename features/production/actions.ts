@@ -1583,7 +1583,7 @@ export async function restoreVersionAction(
 // P3-09 — Setting komentar klien + notifikasi
 // ============================================================================
 
-/** Toggle allow_client_comments (P3-09): hanya owner/admin (cermin RLS 0003). */
+/** Toggle approval.client_can_comment (P3-09, disatukan F-13/0050): hanya owner/admin (cermin RLS 0003). */
 export async function toggleClientCommentsAction(
   _prev: ProductionActionResult,
   formData: FormData,
@@ -1603,8 +1603,8 @@ export async function toggleClientCommentsAction(
   const { error } = await supabase.from("workspace_settings").upsert(
     {
       workspace_id: parsed.data.workspaceId,
-      key: "allow_client_comments",
-      value_json: allowed,
+      key: "approval.client_can_comment",
+      value_json: { allowed },
       updated_at: new Date().toISOString(),
     },
     { onConflict: "workspace_id,key" },
@@ -1613,7 +1613,7 @@ export async function toggleClientCommentsAction(
   revalidateProduction();
   return ok(
     allowed
-      ? "Komentar klien diizinkan (hanya untuk konten yang dibagikan eksplisit)."
+      ? "Komentar klien diizinkan (portal persetujuan dan konten yang dibagikan eksplisit)."
       : "Komentar klien dimatikan.",
   );
 }

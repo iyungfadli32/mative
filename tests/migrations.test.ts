@@ -22,7 +22,7 @@ function migrationFiles(): Array<{ name: string; sql: string }> {
 }
 
 describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
-  it("memiliki 48 migrasi berversi berurutan 0001—0048", () => {
+  it("memiliki 50 migrasi berversi berurutan 0001—0050", () => {
     const files = migrationFiles();
     expect(files.map((f) => f.name)).toEqual([
       "0001_profiles.sql",
@@ -73,6 +73,8 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       "0046_fix_is_ws_member_overload.sql",
       "0047_add_ai_generations_error_message.sql",
       "0048_drop_obsolete_update_content_item_overload.sql",
+      "0049_lock_accept_invitation.sql",
+      "0050_unify_client_comment_key.sql",
     ]);
   });
 
@@ -153,6 +155,15 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       // 0048 hanya menghapus overload lama sebuah fungsi RPC (tanpa tabel/fungsi/policy
       // baru; RLS dan policy tabel tidak berubah).
       if (name === "0048_drop_obsolete_update_content_item_overload.sql") {
+        continue;
+      }
+      // 0049 hanya mendefinisikan ulang accept_invitation() (tanpa tabel/policy baru).
+      if (name === "0049_lock_accept_invitation.sql") {
+        continue;
+      }
+      // 0050 hanya menyatukan kunci komentar klien + mendefinisikan ulang helper RLS
+      // (tanpa tabel/policy baru).
+      if (name === "0050_unify_client_comment_key.sql") {
         continue;
       }
       if (!/create table/i.test(sql)) {

@@ -280,6 +280,24 @@ export async function getDefaultBriefTemplate(
 // Assets (P3-07, P3-08)
 // ============================================================================
 
+/** Urutan aset Pustaka (R-1 b R-3): whitelist — nilai mentah URL tidak pernah masuk .order(). */
+export const ASSET_SORTS = ["terbaru", "terlama", "nama-az", "nama-za"] as const;
+export type AssetSort = (typeof ASSET_SORTS)[number];
+
+const ASSET_SORT_ORDERS: Record<AssetSort, { column: string; ascending: boolean }> = {
+  terbaru: { column: "created_at", ascending: false },
+  terlama: { column: "created_at", ascending: true },
+  "nama-az": { column: "original_filename", ascending: true },
+  "nama-za": { column: "original_filename", ascending: false },
+};
+
+/** Normalisasi param urut Pustaka — nilai tak dikenal jatuh ke "terbaru". */
+export function parseAssetSort(value: unknown): AssetSort {
+  return typeof value === "string" && (ASSET_SORTS as readonly string[]).includes(value)
+    ? (value as AssetSort)
+    : "terbaru";
+}
+
 export async function listAssets(
   supabase: SupabaseClient,
   workspaceId: string,
@@ -288,6 +306,7 @@ export async function listAssets(
     offset?: number;
     search?: string;
     kind?: string;
+    sort?: AssetSort;
     status?: string;
   },
 ): Promise<QueryResult<Asset[]>> {
@@ -301,6 +320,8 @@ export async function listAssets(
   const limit = opts?.limit ?? 200;
   const offset = opts?.offset ?? 0;
   const search = opts?.search?.trim() ? opts.search.trim() : undefined;
+  // Urutan (R-1 b R-3): whitelist — nilai mentah URL tidak pernah masuk .order().
+  const sortOrder = ASSET_SORT_ORDERS[opts?.sort ?? "terbaru"] ?? ASSET_SORT_ORDERS.terbaru;
   // Jenis aset ("image" | "video" | "pdf") dipetakan ke pola mime_type.
   const kindMimePattern =
     opts?.kind === "image"
@@ -329,7 +350,9 @@ export async function listAssets(
   if (opts?.status) assetQuery = assetQuery.eq("processing_status", opts.status);
   if (search) assetQuery = assetQuery.ilike("original_filename", `%${search}%`);
   const result = await runQuery<Asset[]>(
-    assetQuery.order("created_at", { ascending: false }).range(offset, offset + limit - 1),
+    assetQuery
+      .order(sortOrder.column, { ascending: sortOrder.ascending })
+      .range(offset, offset + limit - 1),
     [],
   );
   return { ...result, total, truncated: offset + result.data.length < total };
@@ -537,7 +560,7 @@ export async function listAssetVersionsByAssetIds(
   return versionsByAsset;
 }
 
-/** Apakah workspace mengizinkan klien berkomentar (default: tidak). */
+/** Apakah workspace mengizinkan klien berkomentar (default: tidak). Kunci disatukan (F-13, 0050): approval.client_can_comment {"allowed": bool}.*/
 export async function getClientCommentsAllowed(
   supabase: SupabaseClient,
   workspaceId: string,
@@ -547,10 +570,10 @@ export async function getClientCommentsAllowed(
       .from("workspace_settings")
       .select("value_json")
       .eq("workspace_id", workspaceId)
-      .eq("key", "allow_client_comments")
+      .eq("key", "approval.client_can_comment")
       .single();
     if (error || !data) return false;
-    return (data as { value_json: unknown }).value_json === true;
+    return (data as { value_json?: { allowed?: unknown } }).value_json?.allowed === true;
   } catch {
     return false;
   }

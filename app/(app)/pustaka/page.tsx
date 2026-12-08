@@ -2,13 +2,15 @@ import Link from "next/link";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { PlanningShell } from "@/features/planning/components/PlanningShell";
 import { EmptyState } from "@/components/ui/States";
-import { PLANNING_TABLES_UNAVAILABLE_ID } from "@/features/planning/context";
+import { PRODUCTION_TABLES_UNAVAILABLE_ID } from "@/features/production/constants";
 import { sweepStaleAssetUploadsAction } from "@/features/production/actions";
 import {
   getAssetSignedUrl,
   listAssetVersionsByAssetIds,
   listAssets,
+  parseAssetSort,
 } from "@/features/production/queries";
+import type { AssetSort } from "@/features/production/queries";
 import { AssetCard } from "@/features/production/components/AssetCard";
 import { AssetUploadForm } from "@/features/production/components/AssetUploadForm";
 import { can } from "@/lib/permissions";
@@ -27,10 +29,11 @@ export default async function PustakaPage({
 }) {
   const sp = await searchParams;
   const workspaceParam = typeof sp.workspace === "string" ? sp.workspace : undefined;
-  // Batch S-4 (S-5): filter/paginasi server — q (cari nama), jenis, status, halaman.
+  // Batch S-4 (S-5): filter/paginasi server — q (cari nama), jenis, status, halaman; sort server — urut (R-1 b R-3).
   const q = typeof sp.q === "string" ? sp.q : undefined;
   const jenis = typeof sp.jenis === "string" ? sp.jenis : undefined;
   const status = typeof sp.status === "string" ? sp.status : undefined;
+  const urut = parseAssetSort(sp.urut);
   const halamanRaw = typeof sp.halaman === "string" ? Number.parseInt(sp.halaman, 10) : NaN;
   const halaman = Number.isFinite(halamanRaw) && halamanRaw > 0 ? halamanRaw : 1;
   return (
@@ -48,6 +51,7 @@ export default async function PustakaPage({
           jenis={jenis}
           status={status}
           halaman={halaman}
+          urut={urut}
         />
       )}
     </PlanningShell>
@@ -62,6 +66,7 @@ async function PustakaContent({
   jenis,
   status,
   halaman,
+  urut,
 }: {
   workspaceId: string;
   role: WorkspaceRole;
@@ -70,6 +75,7 @@ async function PustakaContent({
   jenis?: string;
   status?: string;
   halaman?: number;
+  urut?: AssetSort;
 }) {
   const supabase = await getSupabaseServerClient();
   if (!supabase) return <p className="text-sm">Supabase belum dikonfigurasi.</p>;
@@ -94,6 +100,7 @@ async function PustakaContent({
     search: q,
     kind: jenis,
     status,
+    sort: urut,
   });
   const total = assets.total ?? assets.data.length;
   const totalPages = Math.max(1, Math.ceil(total / limit));
@@ -105,6 +112,7 @@ async function PustakaContent({
     if (q) params.set("q", q);
     if (jenis) params.set("jenis", jenis);
     if (status) params.set("status", status);
+    if (urut && urut !== "terbaru") params.set("urut", urut);
     params.set("halaman", String(targetPage));
     return `/pustaka?${params.toString()}`;
   };
@@ -114,14 +122,18 @@ async function PustakaContent({
   );
   const members = await listWorkspaceMembers(supabase, workspaceId);
   const names = new Map(members.map((m) => [m.userId, m.displayName]));
-  const signedUrls = new Map<string, string | null>();
-  for (const asset of assets.data) {
-    if (asset.processing_status === "ready") {
-      signedUrls.set(asset.id, await getAssetSignedUrl(supabase, asset.object_key));
-    } else {
-      signedUrls.set(asset.id, null);
-    }
-  }
+  // R-1 (b R-3): signed URL diambil paralel — loop berurutan membuat halaman
+  // lambat sebanding jumlah aset siap (satu round-trip Storage per aset).
+  const signedUrls = new Map<string, string | null>(
+    await Promise.all(
+      assets.data.map(async (asset): Promise<[string, string | null]> => [
+        asset.id,
+        asset.processing_status === "ready"
+          ? await getAssetSignedUrl(supabase, asset.object_key)
+          : null,
+      ]),
+    ),
+  );
   return (
     <div className="flex flex-col gap-6">
       {assets.unavailable ? (
@@ -129,7 +141,7 @@ async function PustakaContent({
           role="alert"
           className="rounded-2xl border border-[var(--mt-amber-500)] bg-[var(--mt-surface)] p-4 text-sm"
         >
-          ⚠️ {PLANNING_TABLES_UNAVAILABLE_ID}
+          ⚠️ {PRODUCTION_TABLES_UNAVAILABLE_ID}
         </div>
       ) : null}
 
@@ -187,6 +199,19 @@ async function PustakaContent({
               <option value="uploading">Mengunggah</option>
               <option value="ready">Siap</option>
               <option value="failed">Gagal</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            Urutkan
+            <select
+              name="urut"
+              defaultValue={urut}
+              className="rounded-md border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 py-2 text-sm"
+            >
+              <option value="terbaru">Terbaru</option>
+              <option value="terlama">Terlama</option>
+              <option value="nama-az">Nama (A-Z)</option>
+              <option value="nama-za">Nama (Z-A)</option>
             </select>
           </label>
           <button

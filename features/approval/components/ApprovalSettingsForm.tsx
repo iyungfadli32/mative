@@ -14,12 +14,14 @@ import { DEFAULT_CRITICAL_FIELDS } from "@/features/approval/constants";
 export function ApprovalSettingsForm({
   workspaceId,
   clientReviewEnabled,
+  activeClientRequests,
   clientCanComment,
   allowSelfApproval,
   criticalFields,
 }: {
   workspaceId: string;
   clientReviewEnabled: boolean;
+  activeClientRequests: number;
   clientCanComment: boolean;
   allowSelfApproval: boolean;
   criticalFields: string[];
@@ -34,6 +36,7 @@ export function ApprovalSettingsForm({
   const unknownFields = criticalFields.filter(
     (field) => !(DEFAULT_CRITICAL_FIELDS as readonly string[]).includes(field),
   );
+  const clientReviewLocked = clientReviewEnabled && activeClientRequests > 0;
   return (
     <form
       action={formAction}
@@ -49,11 +52,18 @@ export function ApprovalSettingsForm({
         <select
           name="clientReviewEnabled"
           defaultValue={clientReviewEnabled ? "true" : "false"}
+          disabled={clientReviewLocked}
           className="h-9 rounded-[10px] border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 text-sm font-normal"
         >
           <option value="true">Aktif</option>
           <option value="false">Mati</option>
         </select>
+        {clientReviewLocked ? (
+          <span className="text-xs font-normal text-[var(--mt-text-muted)]">
+            Tidak bisa dimatikan: ada {activeClientRequests} request klien yang masih aktif.
+            Selesaikan atau batalkan dulu — pembatalan akan memberi tahu pengaju.
+          </span>
+        ) : null}
       </label>
       <label className="flex flex-col gap-1 text-sm font-medium">
         Komentar klien di portal
