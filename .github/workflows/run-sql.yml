@@ -29,4 +29,12 @@ jobs:
       - name: Run SQL via psql
         env:
           DATABASE_URL: postgresql://postgres.kwyqtlxglhlvtghfrnhr:${{ secrets.SUPABASE_DB_PASSWORD }}@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require
-        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "${{ inputs.file }}"
+        run: |
+          set -o pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "${{ inputs.file }}" | tee /tmp/sql-output.txt
+          # pgTAP reports failures as "not ok" TAP lines, which do NOT make
+          # psql exit non-zero — fail the job explicitly when any appear.
+          if grep -q "^not ok" /tmp/sql-output.txt; then
+            echo "pgTAP failures detected (lines starting with 'not ok')"
+            exit 1
+          fi
