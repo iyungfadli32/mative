@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { getSupabaseAdminClient, getSupabaseServerClient } from "@/lib/supabase/server";
 import {
   passwordResetRequestSchema,
   passwordUpdateSchema,
@@ -56,10 +56,19 @@ export async function signUpAction(
     console.error("[auth] signUp gagal", error.message);
     return { ok: false, message: GENERIC_SIGNUP_MESSAGE };
   }
-  if (data.user)
-    await supabase
+  if (data.user) {
+    // Profil dibuat via service role (admin): saat daftar belum ada sesi
+    // sehingga klien anon/cookie berjalan sebagai role anon dan RLS
+    // profiles menolak INSERT (hanya authenticated). Jangan tambah
+    // kebijakan INSERT anon ke profiles.
+    const admin = getSupabaseAdminClient();
+    const { error: profileError } = await (admin ?? supabase)
       .from("profiles")
       .upsert({ id: data.user.id, display_name: parsed.data.displayName }, { onConflict: "id" });
+    if (profileError) {
+      console.error("[auth] signUp: profil gagal dibuat", profileError.message);
+    }
+  }
   return { ok: true, message: "Akun dibuat. Periksa email Anda bila verifikasi diminta." };
 }
 

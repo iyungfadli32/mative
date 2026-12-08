@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   invitationSchema,
   organizationSchema,
+  passwordSchema,
   resourceShareSchema,
   signUpSchema,
   workspaceSchema,
@@ -16,6 +17,18 @@ describe("Validasi Zod — boundary aplikasi", () => {
       signUpSchema.safeParse({ email: "a@b.co", password: "rahasia123", displayName: "Ayu" })
         .success,
     ).toBe(true);
+  });
+  it("kata sandi dibatasi 72 karakter (batas bcrypt Supabase)", () => {
+    expect(passwordSchema.safeParse("r".repeat(72)).success).toBe(true);
+    const parsed = passwordSchema.safeParse("r".repeat(73));
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) {
+      expect(parsed.error.issues[0]?.message).toContain("72");
+    }
+    expect(
+      signUpSchema.safeParse({ email: "a@b.co", password: "r".repeat(73), displayName: "Ayu" })
+        .success,
+    ).toBe(false);
   });
 
   it("slug organisasi hanya huruf kecil/angka/tanda hubung", () => {
