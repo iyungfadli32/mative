@@ -11,7 +11,7 @@
 -- Catatan: 0042 memperbaiki guard PLACEMENT_CHANGED di confirm (0041
 -- membandingkan snapshot job dengan content_versions — selalu berbeda).
 begin;
-select plan(28);
+select plan(38);
 
 -- Helper: ganti identitas pemanggil (klaim JWT palsu, mengikuti 22).
 create or replace function _set_user(p_user uuid, p_email text default 'test@example.com')
@@ -275,9 +275,47 @@ select ok((select ok from rpc_log where case_name = 's4-cancel'),
 select ok(
   (select scheduled_at is null and distribution_status = 'cancelled' from public.content_placements where id = 'e9300000-0000-4000-8000-000000000060'),
   'S-2: batalkan job satu-satunya membersihkan scheduled_at placement dan menandai cancelled');
+-- P0-4: buat job di jadwal berbeda dari jadwal placement yang disetujui
+-- DITOLAK (SCHEDULE_NOT_APPROVED) — bukan dibuat lalu membalik approval.
+-- (Setelah cancel, scheduled_at placement NULL; jadwal job 11 Des berbeda
+-- dari jadwal yang disetujui 10 Des, jadi penolakan ini yang benar.)
 select try_create_job('s4-after-cancel', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000060', '2026-12-11T10:00:00Z', 'Asia/Jakarta');
-select ok((select ok from rpc_log where case_name = 's4-after-cancel'),
-  'S-4: buat job baru sesudah job lama dibatalkan berhasil');
+select ok((select (not ok) and code = 'SCHEDULE_NOT_APPROVED' from rpc_log where case_name = 's4-after-cancel'),
+  'P0-4: buat job di jadwal berbeda dari jadwal yang disetujui ditolak (SCHEDULE_NOT_APPROVED)');
+select ok(
+  (select status = 'approved' from public.approval_requests where target_id = 'e9300000-0000-4000-8000-000000000030' and request_type = 'internal' order by created_at desc limit 1),
+  'P0-4: approval tetap approved sesudah penolakan (tidak dibalik)');
+select ok(
+  (select count(*) = 0 from public.publishing_jobs where placement_id = 'e9300000-0000-4000-8000-000000000060' and scheduled_at = '2026-12-11T10:00:00Z'::timestamptz),
+  'P0-4: TIDAK ada job yang tercipta di jadwal 11 Des');
+-- P0-4 (iii): ubah jadwal placement + ajukan ulang -> job di jadwal baru berhasil.
+reset role;
+update public.content_placements set scheduled_at = '2026-12-11T10:00:00Z' where id = 'e9300000-0000-4000-8000-000000000060';
+select ok(
+  (select status = 'reapproval_required' from public.approval_requests where target_id = 'e9300000-0000-4000-8000-000000000030' and request_type = 'internal' order by created_at desc limit 1),
+  'P0-4(iii): ubah jadwal placement menandai approval jadi reapproval_required');
+set local role authenticated;
+select _set_user('e9300000-0000-4000-8000-0000000000a1');
+select ok((public.transition_content_item_status('e9300000-0000-4000-8000-000000000030', 'editing', null) ->> 'ok') = 'true',
+  'P0-4(iii): konten kembali ke editing (ada request reapproval_required)');
+select try_cancel_req('p04-cancel-reapproval', 'e9300000-0000-4000-8000-0000000000a1', (select id from public.approval_requests where target_id = 'e9300000-0000-4000-8000-000000000030' and request_type = 'internal' and status = 'reapproval_required' order by created_at desc limit 1));
+select ok((select ok from rpc_log where case_name = 'p04-cancel-reapproval'),
+  'P0-4(iii): batalkan request reapproval_required berhasil');
+select try_create_req('p04-recreate', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000030', 'e9300000-0000-4000-8000-000000000040');
+select ok((select ok from rpc_log where case_name = 'p04-recreate'),
+  'P0-4(iii): ajukan ulang approval berhasil');
+select try_decide('p04-redecide', 'e9300000-0000-4000-8000-0000000000a4', (select job_id from rpc_log where case_name = 'p04-recreate'), 'approved');
+select ok((select ok from rpc_log where case_name = 'p04-redecide'),
+  'P0-4(iii): approver menyetujui pengajuan ulang');
+select try_create_job('p04-job-new', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000060', '2026-12-11T10:00:00Z', 'Asia/Jakarta');
+select ok((select ok from rpc_log where case_name = 'p04-job-new'),
+  'P0-4(iii): job di jadwal baru berhasil dibuat sesudah re-approve');
+select ok(
+  (select status = 'approved' from public.approval_requests where target_id = 'e9300000-0000-4000-8000-000000000030' and request_type = 'internal' order by created_at desc limit 1),
+  'P0-4(iii): approval tetap approved sesudah job jadwal baru');
+select ok(
+  (select count(*) = 1 from public.publishing_jobs where placement_id = 'e9300000-0000-4000-8000-000000000060' and scheduled_at = '2026-12-11T10:00:00Z'::timestamptz),
+  'P0-4(iii): tepat 1 job di jadwal 11 Des');
 
 -- ===== S-2 (legacy): batalkan satu dari dua job langsung, jadwal pulih ke job aktif terawal =====
 insert into public.publishing_jobs (id, workspace_id, placement_id, placement_version_id, scheduled_at, timezone, status, idempotency_key)
