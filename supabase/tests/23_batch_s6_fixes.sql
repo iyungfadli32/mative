@@ -11,7 +11,7 @@
 -- Catatan: 0042 memperbaiki guard PLACEMENT_CHANGED di confirm (0041
 -- membandingkan snapshot job dengan content_versions — selalu berbeda).
 begin;
-select plan(38);
+select plan(39);
 
 -- Helper: ganti identitas pemanggil (klaim JWT palsu, mengikuti 22).
 create or replace function _set_user(p_user uuid, p_email text default 'test@example.com')
@@ -289,12 +289,19 @@ select ok(
   (select count(*) = 0 from public.publishing_jobs where placement_id = 'e9300000-0000-4000-8000-000000000060' and scheduled_at = '2026-12-11T10:00:00Z'::timestamptz),
   'P0-4: TIDAK ada job yang tercipta di jadwal 11 Des');
 -- P0-4 (iii): ubah jadwal placement + ajukan ulang -> job di jadwal baru berhasil.
+-- CATATAN GUC: cancel_publishing_job menandai GUC lokal-transaksi
+-- 'app.skip_placement_critical_check' = 'on' agar trigger critical-change
+-- diam saat ia membersihkan jadwal. GUC itu otomatis hilang saat transaksi
+-- selesai — tapi file pgTAP ini SATU transaksi, jadi GUC 'on' masih hidup
+-- di sini dan akan membungkam trigger pada UPDATE di bawah (bukti: run
+-- 48200954093, tes 11-15 gagal). Reset eksplisit; produksi tidak kena
+-- (tiap RPC adalah transaksinya sendiri).
 reset role;
+select set_config('app.skip_placement_critical_check', 'off', true);
 update public.content_placements set scheduled_at = '2026-12-11T10:00:00Z' where id = 'e9300000-0000-4000-8000-000000000060';
 select ok(
   (select status = 'reapproval_required' from public.approval_requests where target_id = 'e9300000-0000-4000-8000-000000000030' and request_type = 'internal' order by created_at desc limit 1),
   'P0-4(iii): ubah jadwal placement menandai approval jadi reapproval_required');
-set local role authenticated;
 select _set_user('e9300000-0000-4000-8000-0000000000a1');
 select ok((public.transition_content_item_status('e9300000-0000-4000-8000-000000000030', 'editing', null) ->> 'ok') = 'true',
   'P0-4(iii): konten kembali ke editing (ada request reapproval_required)');
@@ -310,9 +317,15 @@ select ok((select ok from rpc_log where case_name = 'p04-redecide'),
 select try_create_job('p04-job-new', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000060', '2026-12-11T10:00:00Z', 'Asia/Jakarta');
 select ok((select ok from rpc_log where case_name = 'p04-job-new'),
   'P0-4(iii): job di jadwal baru berhasil dibuat sesudah re-approve');
+-- created_at kedua request IDENTIK (satu transaksi -> now() sama), jadi
+-- "request terbaru" (order by created_at desc limit 1) ambigu. Buktikan
+-- tanpa mengurut: ada approval approved + TIDAK ADA yang reapproval_required.
 select ok(
-  (select status = 'approved' from public.approval_requests where target_id = 'e9300000-0000-4000-8000-000000000030' and request_type = 'internal' order by created_at desc limit 1),
-  'P0-4(iii): approval tetap approved sesudah job jadwal baru');
+  (exists(select 1 from public.approval_requests where target_id = 'e9300000-0000-4000-8000-000000000030' and request_type = 'internal' and status = 'approved')),
+  'P0-4(iii): ada approval yang tetap approved sesudah job jadwal baru');
+select ok(
+  (not exists(select 1 from public.approval_requests where target_id = 'e9300000-0000-4000-8000-000000000030' and request_type = 'internal' and status = 'reapproval_required')),
+  'P0-4(iii): TIDAK ada approval yang dibalik jadi reapproval_required sesudah job jadwal baru');
 select ok(
   (select count(*) = 1 from public.publishing_jobs where placement_id = 'e9300000-0000-4000-8000-000000000060' and scheduled_at = '2026-12-11T10:00:00Z'::timestamptz),
   'P0-4(iii): tepat 1 job di jadwal 11 Des');

@@ -11,7 +11,7 @@
 -- tiap kasus (i)/(ii)/(iii) disiapkan tanpa job aktif lain di placement
 -- yang sama — kalau tidak, preflight menutupi penolakan P0-4.
 begin;
-select plan(25);
+select plan(26);
 
 \set user_a '094e8752-eef4-4f0e-b6ae-2d5813445018'
 \set user_b 'aabb1dab-77c1-4659-af0e-c703c9de279c'
@@ -43,7 +43,9 @@ insert into public.workspace_members (workspace_id, user_id, workspace_role, mem
 insert into public.brands (id, workspace_id, name, slug, status)
 values ('f6000000-0000-0000-0000-000000000003', 'f6000000-0000-0000-0000-000000000002', 'Brand Fix32', 'brand-fix32', 'active');
 insert into public.social_channels (id, brand_id, platform, account_name)
-values ('f6000000-0000-0000-0000-000000000004', 'f6000000-0000-0000-0000-000000000003', 'instagram', 'Akun Fix32');
+values
+  ('f6000000-0000-0000-0000-000000000004', 'f6000000-0000-0000-0000-000000000003', 'instagram', 'Akun Fix32'),
+  ('f6000000-0000-0000-0000-000000000005', 'f6000000-0000-0000-0000-000000000003', 'instagram', 'Akun Fix32 B');
 
 -- Konten P04 (untuk P0-4) + konten P16 (untuk P1-16).
 insert into public.content_items (id, workspace_id, brand_id, title, production_status, owner_user_id, timezone) values
@@ -60,7 +62,7 @@ values ('f6000000-0000-0000-0000-000000000031', 'f6000000-0000-0000-0000-0000000
 insert into public.content_placements (id, content_item_id, social_channel_id, platform_format, distribution_status, scheduled_at, timezone)
 values
   ('f6000000-0000-0000-0000-000000000040', 'f6000000-0000-0000-0000-000000000010', 'f6000000-0000-0000-0000-000000000004', 'reel', 'draft', '2026-12-10T10:00:00Z', 'Asia/Jakarta'),
-  ('f6000000-0000-0000-0000-000000000042', 'f6000000-0000-0000-0000-000000000010', 'f6000000-0000-0000-0000-000000000004', 'reel', 'draft', '2026-12-10T10:00:00Z', 'Asia/Jakarta');
+  ('f6000000-0000-0000-0000-000000000042', 'f6000000-0000-0000-0000-000000000010', 'f6000000-0000-0000-0000-000000000005', 'reel', 'draft', '2026-12-10T10:00:00Z', 'Asia/Jakarta');
 insert into public.placement_versions (id, placement_id, version_number, payload_snapshot)
 values
   ('f6000000-0000-0000-0000-000000000041', 'f6000000-0000-0000-0000-000000000040', 1, '{}'::jsonb),
@@ -131,7 +133,14 @@ select is(((select count(*)::text from public.publishing_jobs where placement_id
 select is((select status from public.approval_requests where target_id = 'f6000000-0000-0000-0000-000000000010' and request_type = 'internal' order by created_at desc limit 1), 'approved', 'P0-4(ii): approval tetap approved (tidak dibalik) sesudah penolakan');
 
 -- ===== P0-4 (iii): ubah jadwal placement + ajukan ulang -> job baru berhasil =====
+-- CATATAN: cancel_publishing_job menandai GUC lokal-transaksi
+-- 'app.skip_placement_critical_check' = 'on' agar trigger critical-change
+-- diam saat ia membersihkan jadwal. GUC itu otomatis hilang saat transaksi
+-- selesai — tapi file pgTAP ini SATU transaksi, jadi GUC 'on' masih hidup
+-- di sini dan akan membungkam trigger pada UPDATE di bawah. Reset eksplisit
+-- (produksi tidak kena: tiap RPC adalah transaksinya sendiri).
 reset role;
+select set_config('app.skip_placement_critical_check', 'off', true);
 update public.content_placements set scheduled_at = '2026-12-11T10:00:00Z' where id = 'f6000000-0000-0000-0000-000000000040';
 select is((select status from public.approval_requests where target_id = 'f6000000-0000-0000-0000-000000000010' and request_type = 'internal' order by created_at desc limit 1), 'reapproval_required', 'P0-4(iii): ubah jadwal placement menandai approval jadi reapproval_required');
 set local role authenticated;
@@ -143,7 +152,11 @@ select _set_user(:'user_c');
 select is((public.decide_approval_request((select id from public.approval_requests where target_id = 'f6000000-0000-0000-0000-000000000010' and request_type = 'internal' and status = 'in_review' order by created_at desc limit 1), 'approved') ->> 'ok'), 'true', 'P0-4(iii): approver menyetujui pengajuan ulang');
 select _set_user(:'user_a');
 select is((public.create_publishing_job('f6000000-0000-0000-0000-000000000040', '2026-12-11T10:00:00Z', 'Asia/Jakarta') ->> 'ok'), 'true', 'P0-4(iii): job di jadwal baru berhasil dibuat sesudah re-approve');
-select is((select status from public.approval_requests where target_id = 'f6000000-0000-0000-0000-000000000010' and request_type = 'internal' order by created_at desc limit 1), 'approved', 'P0-4(iii): approval tetap approved sesudah job jadwal baru');
+-- created_at kedua request IDENTIK (satu transaksi -> now() sama), jadi
+-- "request terbaru" (order by created_at desc limit 1) ambigu. Buktikan
+-- tanpa mengurut: ada approval approved + TIDAK ADA yang reapproval_required.
+select ok((exists(select 1 from public.approval_requests where target_id = 'f6000000-0000-0000-0000-000000000010' and request_type = 'internal' and status = 'approved')), 'P0-4(iii): ada approval yang tetap approved sesudah job jadwal baru');
+select ok((not exists(select 1 from public.approval_requests where target_id = 'f6000000-0000-0000-0000-000000000010' and request_type = 'internal' and status = 'reapproval_required')), 'P0-4(iii): TIDAK ada approval yang dibalik jadi reapproval_required sesudah job jadwal baru');
 select is(((select count(*)::text from public.publishing_jobs where placement_id = 'f6000000-0000-0000-0000-000000000040' and scheduled_at = '2026-12-11T10:00:00Z'::timestamptz)), '1', 'P0-4(iii): tepat 1 job di jadwal 11 Des');
 
 -- ===== P1-16: batalkan request in_review -> konten kembali ke Editing =====
