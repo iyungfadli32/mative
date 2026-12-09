@@ -13,10 +13,10 @@ begin
   end if;
 
   select id into v_asset
-  from public.content_assets
+  from public.assets
   where workspace_id = '8c6fa0a1-9c3f-43b2-b365-3b0af45de1fd'::uuid
     and original_filename = 'logo-uji.png'
-    and status = 'ready'
+    and processing_status = 'ready'
   order by created_at desc limit 1;
 
   if v_asset is null then
@@ -29,4 +29,4 @@ begin
 end $$;
 
 select 'brand_logo' as k, id, name, logo_asset_id from public.brands where slug = 'brand-k3-vr';
-select 'asset_logo' as k, id, original_filename, status from public.content_assets where workspace_id = '8c6fa0a1-9c3f-43b2-b365-3b0af45de1fd'::uuid and original_filename like 'logo-uji%';
+select 'asset_logo' as k, id, original_filename, processing_status from public.assets where workspace_id = '8c6fa0a1-9c3f-43b2-b365-3b0af45de1fd'::uuid and original_filename like 'logo-uji%';
