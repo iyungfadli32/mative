@@ -239,14 +239,19 @@ select public.process_publishing_jobs('b7000000-0000-0000-0000-000000000001', (s
 select is(((select status from public.publishing_jobs where placement_id = 'c7100000-0000-0000-0000-000000000004')), 'needs_manual_action', 'T-1d: job jatuh tempo tanpa perubahan versi tetap handoff manual');
 select ok((not exists(select 1 from public.publishing_attempts where publishing_job_id = (select id from public.publishing_jobs where placement_id = 'c7100000-0000-0000-0000-000000000004') and result_status = 'recovered_ready')), 'T-1d: tidak ada attempt recovered_ready (tanpa regresi)');
 -- T-2a: konfirmasi manual dari job failed (3x gagal) diizinkan.
-select is((public.create_publishing_job('c7100000-0000-0000-0000-000000000005', '2027-01-02T10:00:00Z', 'Asia/Jakarta') ->> 'ok'), 'true', 'T-2a: buat job berhasil');
-select _reapprove('d7100000-0000-0000-0000-000000000005');
+-- Job disisip langsung (bukan via RPC): confirm mensyaratkan published_at
+-- >= scheduled_at dan <= now()+5 mnt (guard S-5 0042), jadi job yang
+-- dijadwalkan di MASA DEPAN tidak mungkin dikonfirmasi — job failed yang
+-- dikonfirmasi manual pasti dijadwalkan di masa lalu. Setup approval v1
+-- item ...005 sudah 'approved' dari fixture (tanpa create, tanpa flip).
 reset role;
-update public.publishing_jobs set status = 'failed' where placement_id = 'c7100000-0000-0000-0000-000000000005';
+insert into public.publishing_jobs (id, workspace_id, placement_id, placement_version_id, scheduled_at, timezone, status, idempotency_key, created_by)
+values ('c7100000-0000-0000-0000-000000000205', 'b7000000-0000-0000-0000-000000000001', 'c7100000-0000-0000-0000-000000000005', 'c7200000-0000-0000-0000-000000000005', '2026-12-01T10:00:00Z', 'Asia/Jakarta', 'failed', 'pub:c7100000-0000-0000-0000-000000000005:2026-12-01T10:00:00Z', '094e8752-eef4-4f0e-b6ae-2d5813445018');
+select is(((select count(*)::text from public.publishing_jobs where placement_id = 'c7100000-0000-0000-0000-000000000005' and status = 'failed')), '1', 'T-2a: job failed berhasil disisip langsung (setup)');
 insert into public.publishing_attempts (publishing_job_id, attempt_number, result_status, error_message_safe, started_at, completed_at) select id, g, 'failed', 'Gagal simulasi ' || g, now(), now() from public.publishing_jobs, generate_series(1, 3) g where placement_id = 'c7100000-0000-0000-0000-000000000005';
 set local role authenticated;
 select _set_user('094e8752-eef4-4f0e-b6ae-2d5813445018');
-select is((public.confirm_publishing_job((select id from public.publishing_jobs where placement_id = 'c7100000-0000-0000-0000-000000000005'), 'https://www.instagram.com/p/a7test5/', now()) ->> 'ok'), 'true', 'T-2a: konfirmasi manual dari job failed berhasil');
+select is((public.confirm_publishing_job((select id from public.publishing_jobs where placement_id = 'c7100000-0000-0000-0000-000000000005'), 'https://www.instagram.com/p/a7test5/', '2026-12-01T10:30:00Z') ->> 'ok'), 'true', 'T-2a: konfirmasi manual dari job failed berhasil');
 select is(((select status from public.publishing_jobs where placement_id = 'c7100000-0000-0000-0000-000000000005')), 'published', 'T-2a: job menjadi published');
 select is(((select distribution_status from public.content_placements where id = 'c7100000-0000-0000-0000-000000000005')), 'published', 'T-2a: placement menjadi published');
 select ok((exists(select 1 from public.published_posts where placement_id = 'c7100000-0000-0000-0000-000000000005' and canonical_url = 'https://www.instagram.com/p/a7test5/')), 'T-2a: baris published_posts tercatat');

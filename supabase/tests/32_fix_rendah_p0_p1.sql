@@ -31,6 +31,12 @@ returns bigint language sql security definer as $$
     and (p_target is null or target_id = p_target);
 $$;
 
+-- Log P0-1 (pola file 23): asersi HARUS top-level (select ok), bukan
+-- perform ok di dalam DO — perform membuang baris TAP sehingga asersi tak
+-- terlihat dan tak pernah bisa gagal (pola buta yang sama ada di file 13/14).
+create table p01_log (comment_id uuid, created_ok boolean);
+grant all on p01_log to authenticated;
+
 -- ===== Fixture: org + workspace + anggota + brand + channel =====
 insert into public.organizations (id, name, slug, owner_user_id)
 values ('f6000000-0000-0000-0000-000000000001', 'Org Fix32', 'org-fix32-test', :'user_a');
@@ -97,23 +103,16 @@ select _set_user(:'user_b');
 do $$
 declare
   v_result jsonb;
-  v_comment_id uuid;
 begin
   select public.create_comment_with_mentions(
   'f6000000-0000-0000-0000-000000000002',
   'content_item', 'f6000000-0000-0000-0000-000000000010', null, 'Komentar biasa fix32', '{}'::uuid[]) into v_result;
-  perform ok((v_result->>'ok')::boolean, 'P0-1: komentar biasa berhasil dibuat');
-  v_comment_id := (v_result->>'comment_id')::uuid;
-  perform ok(
-    public._notif_count('094e8752-eef4-4f0e-b6ae-2d5813445018', 'comment_created', v_comment_id) = 1,
-    'P0-1: pemilik konten mendapat 1 notifikasi comment_created');
-  perform ok(
-    public._notif_count('aabb1dab-77c1-4659-af0e-c703c9de279c', 'comment_created', v_comment_id) = 0,
-    'P0-1: penulis komentar tidak mendapat notifikasi untuk komentarnya sendiri');
-  perform ok(
-    public._notif_count(null, null, v_comment_id) = 1,
-    'P0-1: tepat 1 notifikasi untuk komentar biasa (tanpa ganda)');
+  insert into p01_log values ((v_result ->> 'comment_id')::uuid, coalesce((v_result ->> 'ok')::boolean, false));
 end $$;
+select ok((select created_ok from p01_log), 'P0-1: komentar biasa berhasil dibuat');
+select ok((select public._notif_count('094e8752-eef4-4f0e-b6ae-2d5813445018', 'comment_created', comment_id) = 1 from p01_log), 'P0-1: pemilik konten mendapat 1 notifikasi comment_created');
+select ok((select public._notif_count('aabb1dab-77c1-4659-af0e-c703c9de279c', 'comment_created', comment_id) = 0 from p01_log), 'P0-1: penulis komentar tidak mendapat notifikasi untuk komentarnya sendiri');
+select ok((select public._notif_count(null, null, comment_id) = 1 from p01_log), 'P0-1: tepat 1 notifikasi untuk komentar biasa (tanpa ganda)');
 
 -- ===== P0-4 (i): job di jadwal yang sama dengan placement =====
 select _set_user(:'user_a');
