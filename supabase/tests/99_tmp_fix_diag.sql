@@ -52,7 +52,7 @@ values
 insert into public.placement_versions (id, placement_id, version_number, payload_snapshot)
 values
   ('f6000000-0000-0000-0000-000000000142', 'f6000000-0000-0000-0000-000000000140', 1, '{}'::jsonb),
-  ('f6000000-0000-0000-0000-000000000143', 'f6000000-0000-0000-0000-000000000141', 1, '{}'::jsonb');
+  ('f6000000-0000-0000-0000-000000000143', 'f6000000-0000-0000-0000-000000000141', 1, '{}'::jsonb);
 
 -- Setup: setujui v1 kedua konten.
 do $$
