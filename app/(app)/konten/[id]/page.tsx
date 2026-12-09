@@ -137,15 +137,17 @@ async function KontenDetailContent({
       </div>
     );
   }
-  if (detail.item.error || !detail.item.data) {
-    if (detail.item.error?.includes("0 rows") || detail.item.error?.includes("No rows")) {
-      notFound();
-    }
+  if (detail.item.error) {
     return (
       <p role="alert" className="text-sm text-[var(--mt-rose-700)]">
-        Gagal memuat konten: {detail.item.error ?? "tidak ditemukan"}
+        Gagal memuat konten: {detail.item.error}
       </p>
     );
+  }
+  // P1-12: konten tidak ada (maybeSingle → data null, tanpa galat) =
+  // 404 kontekstual, bukan pesan "Gagal memuat konten" (BT-6c).
+  if (!detail.item.data) {
+    notFound();
   }
   const item = detail.item.data;
   if (item.workspace_id !== workspaceId) {

@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { ensureSharedOrg, SHARED_ORG_NAME, expectAnonRedirect } from "./helpers";
 
 /**
  * Spek penerimaan Phase 6 — Publishing Foundation (P6-10).
@@ -102,11 +103,8 @@ function withWorkspace(path: string, workspaceId: string): string {
   return `${path}${sep}workspace=${workspaceId}`;
 }
 async function setupContent(page: import("@playwright/test").Page, slug: string) {
-  await page.goto("/pengaturan/organisasi");
-  await page.getByLabel("Nama organisasi").fill(`Organisasi P6 ${slug}`);
-  await page.getByLabel(/Slug \(huruf kecil/).fill(`org-p6-${slug}`);
-  await page.getByRole("button", { name: "Buat organisasi" }).click();
-  await expect(page.getByText("Organisasi dibuat.")).toBeVisible({ timeout: 30000 });
+  await ensureSharedOrg(page);
+  await page.locator("#ws-org").selectOption({ label: SHARED_ORG_NAME });
   await page.getByLabel("Nama workspace").fill(`Workspace P6 ${slug}`);
   await page.getByLabel("Slug", { exact: true }).fill(`ws-p6-${slug}`);
   await page.getByRole("button", { name: "Buat workspace" }).click();
@@ -121,7 +119,9 @@ async function setupContent(page: import("@playwright/test").Page, slug: string)
   await expect(page.getByText("Brand dibuat.", { exact: true })).toBeVisible({ timeout: 30000 });
 
   await page.goto(withWorkspace("/channel", workspaceId));
-  await expect(page.getByRole("heading", { name: "Channel", exact: true })).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("heading", { name: "Channel", exact: true })).toBeVisible({
+    timeout: 30000,
+  });
   const channelSummary = page.getByText(`Tambah channel untuk Brand P6 ${slug}`);
   await channelSummary.waitFor({ state: "attached", timeout: 30000 });
   await channelSummary.click();
@@ -144,7 +144,11 @@ async function setupContent(page: import("@playwright/test").Page, slug: string)
 }
 
 /** Buka halaman detail konten dari daftar /konten. */
-async function openContentDetail(page: import("@playwright/test").Page, slug: string, workspaceId: string) {
+async function openContentDetail(
+  page: import("@playwright/test").Page,
+  slug: string,
+  workspaceId: string,
+) {
   await page.goto(withWorkspace("/konten", workspaceId));
   await page.getByRole("link", { name: `Konten P6 ${slug}` }).click();
   // Timeout eksplisit (bukan andalkan expect.configure): navigasi pertama
@@ -168,12 +172,8 @@ async function openContentDetail(page: import("@playwright/test").Page, slug: st
  */
 async function enableSelfApproval(page: import("@playwright/test").Page, workspaceId: string) {
   await page.goto(withWorkspace("/persetujuan", workspaceId));
-  await expect(
-    page.locator('select[name="allowSelfApproval"]'),
-  ).toBeVisible({ timeout: 30000 });
-  await page
-    .locator('select[name="allowSelfApproval"]')
-    .selectOption("true");
+  await expect(page.locator('select[name="allowSelfApproval"]')).toBeVisible({ timeout: 30000 });
+  await page.locator('select[name="allowSelfApproval"]').selectOption("true");
   await page.getByRole("button", { name: "Simpan pengaturan" }).click();
   await expect(page.getByText("Pengaturan approval disimpan.")).toBeVisible({
     timeout: 30000,
@@ -241,7 +241,7 @@ test.describe("penerimaan Phase 6 — publishing manual @needs-db", () => {
     page,
   }) => {
     test.setTimeout(300000);
-      await signIn(page);
+    await signIn(page);
     const slug = `p6-${Date.now().toString(36)}`;
 
     const workspaceId = await setupContent(page, slug);
@@ -254,7 +254,9 @@ test.describe("penerimaan Phase 6 — publishing manual @needs-db", () => {
     // (tautan ada di kartu placement, tab Platform placements).
     await page.getByRole("tab", { name: "Platform placements" }).click();
     await page.getByRole("link", { name: "Jadwalkan publikasi" }).click();
-    await expect(page.getByRole("heading", { name: "Buat job publikasi" })).toBeVisible({ timeout: 30000 });
+    await expect(page.getByRole("heading", { name: "Buat job publikasi" })).toBeVisible({
+      timeout: 30000,
+    });
     await expect(page.getByText("Preflight lolos — job bisa dibuat.")).toBeVisible({
       timeout: 30000,
     });
@@ -273,7 +275,9 @@ test.describe("penerimaan Phase 6 — publishing manual @needs-db", () => {
 
     // Detail job: riwayat handoff + konfirmasi manual.
     await card.getByRole("link", { name: `Konten P6 ${slug}` }).click();
-    await expect(page.getByRole("heading", { name: "Detail job publikasi" })).toBeVisible({ timeout: 30000 });
+    await expect(page.getByRole("heading", { name: "Detail job publikasi" })).toBeVisible({
+      timeout: 30000,
+    });
     await expect(page.getByText("Riwayat pemrosesan (1)")).toBeVisible({ timeout: 30000 });
     await expect(page.getByText("Diserahkan ke manual")).toBeVisible();
     await page.getByLabel("URL publikasi").fill("https://www.instagram.com/p/p6e2e123/");
@@ -307,7 +311,7 @@ test.describe("penerimaan Phase 6 — publishing manual @needs-db", () => {
     page,
   }) => {
     test.setTimeout(600000);
-      await signIn(page);
+    await signIn(page);
     const slug = `p6b-${Date.now().toString(36)}`;
 
     const workspaceId = await setupContent(page, slug);
@@ -324,7 +328,9 @@ test.describe("penerimaan Phase 6 — publishing manual @needs-db", () => {
     // Tautan "Jadwalkan publikasi" ada di kartu placement, tab Platform placements.
     await page.getByRole("tab", { name: "Platform placements" }).click();
     await page.getByRole("link", { name: "Jadwalkan publikasi" }).click();
-    await expect(page.getByRole("heading", { name: "Buat job publikasi" })).toBeVisible({ timeout: 30000 });
+    await expect(page.getByRole("heading", { name: "Buat job publikasi" })).toBeVisible({
+      timeout: 30000,
+    });
     await page.locator("#pub-scheduled-at").fill(wall);
     await page.getByRole("button", { name: "Buat job publikasi" }).click();
     await expect(
@@ -357,7 +363,9 @@ test.describe("penerimaan Phase 6 — publishing manual @needs-db", () => {
     // Batal sebelum kirim: aman, tanpa efek — job jadi Cancelled.
     await page.goto(withWorkspace("/publishing", workspaceId));
     await card.getByRole("link", { name: `Konten P6 ${slug}` }).click();
-    await expect(page.getByRole("heading", { name: "Detail job publikasi" })).toBeVisible({ timeout: 30000 });
+    await expect(page.getByRole("heading", { name: "Detail job publikasi" })).toBeVisible({
+      timeout: 30000,
+    });
     await page
       .getByLabel("Alasan pembatalan (wajib)")
       .fill("Jadwal berubah — dibatalkan untuk tes.");
@@ -376,14 +384,16 @@ test.describe("penerimaan Phase 6 — publishing manual @needs-db", () => {
     page,
   }) => {
     test.setTimeout(300000);
-      await signIn(page);
+    await signIn(page);
     const slug = `p6f01-${Date.now().toString(36)}`;
 
     const workspaceId = await setupContent(page, slug);
 
     // 0. Nyalakan gerbang client_review di Persetujuan (default mati).
     await page.goto(withWorkspace("/persetujuan", workspaceId));
-    await expect(page.getByRole("heading", { name: "Persetujuan" })).toBeVisible({ timeout: 30000 });
+    await expect(page.getByRole("heading", { name: "Persetujuan" })).toBeVisible({
+      timeout: 30000,
+    });
     await page.locator('select[name="clientReviewEnabled"]').selectOption("true");
     await page.getByRole("button", { name: "Simpan pengaturan" }).click();
     await expect(page.getByText("Pengaturan approval disimpan.")).toBeVisible({
@@ -422,7 +432,9 @@ test.describe("penerimaan Phase 6 — publishing manual @needs-db", () => {
     await decisionForm.getByLabel("Minta revisi", { exact: true }).click();
     await decisionForm.getByLabel(/Komentar/).fill("Caption belum sesuai arahan klien.");
     await decisionForm.getByRole("button", { name: "Kirim keputusan" }).click();
-    await expect(page.getByText("Keputusan tercatat: konten dikembalikan untuk revisi.")).toBeVisible({
+    await expect(
+      page.getByText("Keputusan tercatat: konten dikembalikan untuk revisi."),
+    ).toBeVisible({
       timeout: 30000,
     });
     // Produksi harus kembali ke changes_requested (0025 — BUKAN editing,
@@ -435,7 +447,9 @@ test.describe("penerimaan Phase 6 — publishing manual @needs-db", () => {
     //    dan tombol pembuatan dinonaktifkan — tidak ada job yang tercipta.
     await page.getByRole("tab", { name: "Platform placements" }).click();
     await page.getByRole("link", { name: "Jadwalkan publikasi" }).click();
-    await expect(page.getByRole("heading", { name: "Buat job publikasi" })).toBeVisible({ timeout: 30000 });
+    await expect(page.getByRole("heading", { name: "Buat job publikasi" })).toBeVisible({
+      timeout: 30000,
+    });
     await expect(
       page.getByText(
         "Preflight gagal: Review klien untuk versi terbaru (v1) minta revisi — konten belum bisa dijadwalkan sampai klien menyetujui versi terbaru.",
@@ -449,8 +463,7 @@ test.describe("penerimaan Phase 6 — publishing manual @needs-db", () => {
 });
 
 test.describe("smoke — halaman publishing (tanpa login)", () => {
-  test("halaman publishing menampilkan ajakan masuk", async ({ page }) => {
-    await page.goto("/publishing");
-    await expect(page.getByText("Anda belum masuk")).toBeVisible();
+  test("halaman publishing mengarahkan anon ke /masuk", async ({ page }) => {
+    await expectAnonRedirect(page, "/publishing");
   });
 });

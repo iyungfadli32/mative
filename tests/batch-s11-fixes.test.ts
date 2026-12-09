@@ -28,17 +28,23 @@ describe("batch S-11: S-1 health check memeriksa database", () => {
     expect(health).toContain('"unconfigured"');
   });
 
-  it("menilai 4xx sebagai layanan menjawab, hanya 5xx sebagai gangguan", () => {
-    // 4xx (mis. 401) berarti gateway Supabase menjawab, bukan outage.
+  it("menilai 4xx GoTrue sebagai layanan menjawab, hanya 5xx sebagai gangguan", () => {
+    // 4xx GoTrue (mis. 401) berarti gateway menjawab, bukan outage — tapi
+    // keputusan akhir ada di probe PostgREST (P0-7): 401 di sana = kunci
+    // salah → degraded, bukan ok.
     expect(health).toContain("res.status >= 500");
     expect(health).not.toContain("unauthorized");
+    expect(health).toContain("rest.status === 401");
+    expect(health).toContain('"degraded"');
   });
 
-  it("mengirim hanya header apikey tanpa Bearer", () => {
-    // Kunci publishable (bukan JWT) sebagai Bearer memberi 401 palsu di
-    // live padahal kunci valid; apikey saja sudah cukup untuk peran anon.
-    expect(health).toContain("headers: { apikey: publicKey }");
-    expect(health).not.toContain("Bearer ${publicKey}");
+  it("probe PostgREST memakai apikey + Bearer seperti supabase-js (P0-7)", () => {
+    // Sebelum P0-7 hanya header apikey (tanpa Bearer) ke GoTrue — kunci
+    // salah tidak pernah terdeteksi. Probe PostgREST mengirim keduanya,
+    // persis seperti yang dikirim supabase-js, supaya 401 berarti kunci
+    // ditolak untuk akses data.
+    expect(health).toContain("/rest/v1/");
+    expect(health).toContain("Authorization: `Bearer ${publicKey}`");
   });
 
   it("tidak memakai service key dan tidak menyebut URL Supabase", () => {
@@ -56,12 +62,10 @@ describe("batch S-11: S-1 health check memeriksa database", () => {
     expect(health).toContain("version: pkg.version");
     expect(health).toContain("supabaseConfigured: envStatus.supabaseConfigured");
     expect(health).toContain("defaultTimezone: envStatus.defaultTimezone");
-    // "unauthorized" (kunci salah) tetap status ok + 200 agar penanda
-    // server siap (Playwright webServer + smoke test) jalan; masalah kunci
-    // tetap dilaporkan lewat database.
-    expect(health).toContain(
-      'const degraded = database === "error" || database === "unconfigured";',
-    );
+    // P0-7: "degraded" juga untuk kunci salah (PostgREST 401) — hanya
+    // "ok" yang 200; "degraded"/"error"/"unconfigured" 503. Sebelum P0-7,
+    // 401 dipetakan ke "ok" sehingga kunci salah tidak pernah terdeteksi.
+    expect(health).toContain('const degraded = database !== "ok";');
     expect(health).toContain('status: degraded ? "degraded" : "ok"');
     expect(health).toContain("status: degraded ? 503 : 200");
   });

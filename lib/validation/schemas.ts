@@ -644,6 +644,14 @@ export const assetDeleteSchema = z.object({
   workspaceId: z.string().uuid("workspace_id tidak valid."),
 });
 
+// P1-15 (perbaikan Rendah): batalkan unggahan aset yang masih 'uploading'
+// — menghapus objek Storage lalu baris DB, supaya tidak menggantung di
+// pustaka tanpa jalan keluar (BT-5f).
+export const assetUploadCancelSchema = z.object({
+  assetId: z.string().uuid("asset_id tidak valid."),
+  workspaceId: z.string().uuid("workspace_id tidak valid."),
+});
+
 /**
  * Unggah aset jalur signed URL (perbaikan (c) K-1): file TIDAK PERNAH
  * lewat Server Action (batas body Next.js 1 MB) — browser PUT langsung

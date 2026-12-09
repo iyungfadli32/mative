@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { ensureSharedOrg, SHARED_ORG_NAME, expectAnonRedirect } from "./helpers";
 
 /**
  * Spek penerimaan Phase 4 — prompts/05 (P4-12).
@@ -87,11 +88,8 @@ test.describe("penerimaan Phase 4 — review & approval @needs-db", () => {
     const slug = `p4-${Date.now().toString(36)}`;
 
     // 0. Setup: akun uji baru belum punya organisasi/workspace — buat dulu.
-    await page.goto("/pengaturan/organisasi");
-    await page.getByLabel("Nama organisasi").fill(`Organisasi P4 ${slug}`);
-    await page.getByLabel(/Slug \(huruf kecil/).fill(`org-p4-${slug}`);
-    await page.getByRole("button", { name: "Buat organisasi" }).click();
-    await expect(page.getByText("Organisasi dibuat.")).toBeVisible({ timeout: 30000 });
+    await ensureSharedOrg(page);
+    await page.locator("#ws-org").selectOption({ label: SHARED_ORG_NAME });
     await page.getByLabel("Nama workspace").fill(`Workspace P4 ${slug}`);
     await page.getByLabel("Slug", { exact: true }).fill(`ws-p4-${slug}`);
     await page.getByRole("button", { name: "Buat workspace" }).click();
@@ -240,11 +238,8 @@ test.describe("penerimaan Phase 4 — review & approval @needs-db", () => {
 
     // A. Owner: buat org + workspace, undang approver (role approver).
     await signIn(ownerPage);
-    await ownerPage.goto("/pengaturan/organisasi");
-    await ownerPage.getByLabel("Nama organisasi").fill(`Organisasi P4 ${slug}`);
-    await ownerPage.getByLabel(/Slug \(huruf kecil/).fill(`org-p4-${slug}`);
-    await ownerPage.getByRole("button", { name: "Buat organisasi" }).click();
-    await expect(ownerPage.getByText("Organisasi dibuat.")).toBeVisible({ timeout: 30000 });
+    await ensureSharedOrg(ownerPage);
+    await ownerPage.locator("#ws-org").selectOption({ label: SHARED_ORG_NAME });
     await ownerPage.getByLabel("Nama workspace").fill(`Workspace P4 ${slug}`);
     await ownerPage.getByLabel("Slug", { exact: true }).fill(`ws-p4-${slug}`);
     await ownerPage.getByRole("button", { name: "Buat workspace" }).click();
@@ -340,8 +335,7 @@ test.describe("penerimaan Phase 4 — review & approval @needs-db", () => {
 });
 
 test.describe("smoke — Persetujuan (tanpa login)", () => {
-  test("halaman persetujuan menampilkan ajakan masuk", async ({ page }) => {
-    await page.goto("/persetujuan");
-    await expect(page.getByText("Anda belum masuk")).toBeVisible();
+  test("halaman persetujuan mengarahkan anon ke /masuk", async ({ page }) => {
+    await expectAnonRedirect(page, "/persetujuan");
   });
 });

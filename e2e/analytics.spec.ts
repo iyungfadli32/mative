@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { ensureSharedOrg, SHARED_ORG_NAME, expectAnonRedirect } from "./helpers";
 
 /**
  * Spek penerimaan Phase 7 — First Official Integration + Analytics (P7-06).
@@ -53,24 +54,15 @@ async function switchToWorkspace(
 }
 
 /** Navigasi dengan ?workspace= bila UUID diketahui. */
-async function gotoWs(
-  page: import("@playwright/test").Page,
-  path: string,
-  wsId: string | null,
-) {
-  const url = wsId
-    ? `${path}${path.includes("?") ? "&" : "?"}workspace=${wsId}`
-    : path;
+async function gotoWs(page: import("@playwright/test").Page, path: string, wsId: string | null) {
+  const url = wsId ? `${path}${path.includes("?") ? "&" : "?"}workspace=${wsId}` : path;
   await page.goto(url);
 }
 
 /** Setup org + workspace + brand + konten (v1) — dipakai tes A7.1–A7.4. */
 async function setupContent(page: import("@playwright/test").Page, slug: string) {
-  await page.goto("/pengaturan/organisasi");
-  await page.getByLabel("Nama organisasi").fill(`Organisasi P7 ${slug}`);
-  await page.getByLabel(/Slug \(huruf kecil/).fill(`org-p7-${slug}`);
-  await page.getByRole("button", { name: "Buat organisasi" }).click();
-  await expect(page.getByText("Organisasi dibuat.")).toBeVisible({ timeout: 30000 });
+  await ensureSharedOrg(page);
+  await page.locator("#ws-org").selectOption({ label: SHARED_ORG_NAME });
   await page.getByLabel("Nama workspace").fill(`Workspace P7 ${slug}`);
   await page.getByLabel("Slug", { exact: true }).fill(`ws-p7-${slug}`);
   await page.getByRole("button", { name: "Buat workspace" }).click();
@@ -118,7 +110,9 @@ test.describe("analytics — dashboard, impor CSV, laporan, integrasi", () => {
     await gotoWs(page, "/analitik", wsId);
     await expect(page.getByRole("heading", { name: "Analitik" })).toBeVisible();
     await expect(page.getByText("Belum terhubung")).toBeVisible({ timeout: 30000 });
-    await expect(page.getByRole("heading", { name: "Belum ada data analytics" })).toBeVisible({ timeout: 30000 });
+    await expect(page.getByRole("heading", { name: "Belum ada data analytics" })).toBeVisible({
+      timeout: 30000,
+    });
   });
 
   test("A7.2 impor CSV → dashboard menampilkan reach, engagements, engagement rate", async ({
@@ -168,7 +162,9 @@ test.describe("analytics — dashboard, impor CSV, laporan, integrasi", () => {
       "Performa konten",
       "Volume publishing + kepatuhan jadwal",
     ]) {
-      await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible({ timeout: 30000 });
+      await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible({
+        timeout: 30000,
+      });
     }
     const downloadPromise = page.waitForEvent("download");
     await page.getByRole("link", { name: "Unduh CSV" }).first().click();
@@ -183,7 +179,9 @@ test.describe("analytics — dashboard, impor CSV, laporan, integrasi", () => {
     await gotoWs(page, "/integrasi", wsId);
     await expect(page.getByRole("heading", { name: "Integrasi", exact: true })).toBeVisible();
     await expect(page.getByText("Adapter integrasi: DISABLED")).toBeVisible({ timeout: 30000 });
-    await expect(page.getByRole("heading", { name: "Instagram", exact: true })).toBeVisible({ timeout: 30000 });
+    await expect(page.getByRole("heading", { name: "Instagram", exact: true })).toBeVisible({
+      timeout: 30000,
+    });
     await expect(page.getByText("DISABLED").first()).toBeVisible({ timeout: 30000 });
     // TIDAK ADA tombol hubungkan (P1-13 — dilarang tombol palsu).
     await expect(page.getByRole("button", { name: /Hubungkan|Connect/i })).toHaveCount(0);
@@ -199,13 +197,11 @@ test.describe("analytics — dashboard, impor CSV, laporan, integrasi", () => {
 });
 
 test.describe("smoke — halaman analytics (tanpa login)", () => {
-  test("halaman analitik menampilkan ajakan masuk", async ({ page }) => {
-    await page.goto("/analitik");
-    await expect(page.getByText("Anda belum masuk")).toBeVisible();
+  test("halaman analitik mengarahkan anon ke /masuk", async ({ page }) => {
+    await expectAnonRedirect(page, "/analitik");
   });
 
-  test("halaman integrasi menampilkan ajakan masuk", async ({ page }) => {
-    await page.goto("/integrasi");
-    await expect(page.getByText("Anda belum masuk")).toBeVisible();
+  test("halaman integrasi mengarahkan anon ke /masuk", async ({ page }) => {
+    await expectAnonRedirect(page, "/integrasi");
   });
 });

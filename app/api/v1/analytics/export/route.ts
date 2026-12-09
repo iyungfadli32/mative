@@ -228,20 +228,25 @@ export async function GET(req: NextRequest) {
   if (!summaryRes.ok || !volumeRes.ok) {
     return errorJson("UNAVAILABLE", ANALYTICS_TABLES_UNAVAILABLE_ID, 503);
   }
+  // P1-9 (perbaikan Rendah): satu tabel panjang dengan kolom "Jenis" +
+  // satu header — pola yang sama dengan F-15 (brand-channel). Bentuk lama
+  // dua seksi (baris kosong + header kedua di tengah file) membuat
+  // spreadsheet import / pandas salah membaca file (BT-4).
   const lines: string[][] = [
     [
+      "Ringkasan",
       "Kepatuhan jadwal (%)",
       summaryRes.data.publishingAdherence.rate != null
         ? formatMetricValue(summaryRes.data.publishingAdherence.rate, "persen")
         : "",
     ],
-    ["Tepat jadwal", String(summaryRes.data.publishingAdherence.publishedOnSchedule)],
-    ["Eligible", String(summaryRes.data.publishingAdherence.plannedEligible)],
-    [],
-    ["Status job", "Jumlah"],
+    ["Ringkasan", "Tepat jadwal", String(summaryRes.data.publishingAdherence.publishedOnSchedule)],
+    ["Ringkasan", "Eligible", String(summaryRes.data.publishingAdherence.plannedEligible)],
+    ...Object.entries(volumeRes.data.byStatus).map(([status, count]) => [
+      "Status job",
+      status,
+      String(count),
+    ]),
   ];
-  for (const [status, count] of Object.entries(volumeRes.data.byStatus)) {
-    lines.push([status, String(count)]);
-  }
-  return csvResponse(filename, exportReportCsv(["Ukuran", "Nilai"], lines));
+  return csvResponse(filename, exportReportCsv(["Jenis", "Ukuran", "Nilai"], lines));
 }

@@ -4,6 +4,7 @@ import { useActionState, useCallback, useEffect, useState, useSyncExternalStore 
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { updateScriptAction, type ProductionActionResult } from "../actions";
+import { shouldSkipScriptDraftSave } from "../script-draft";
 
 const DRAFT_EVENT = "mative-script-draft";
 
@@ -35,12 +36,19 @@ function useScriptDraft(draftKey: string): string | null {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }
 
-function saveScriptDraft(draftKey: string, values: Record<string, string>): void {
+/**
+ * Simpan draf script ke localStorage. Mengembalikan false bila gagal
+ * (kuota penuh / mode privat) — pemanggil WAJIB menampilkan peringatan
+ * non-blokir (paritas dengan BriefEditor, (i) R-3); sebelumnya galat
+ * ditelan diam-diam (P0-6a).
+ */
+function saveScriptDraft(draftKey: string, values: Record<string, string>): boolean {
   try {
     localStorage.setItem(draftKey, JSON.stringify(values));
     window.dispatchEvent(new Event(DRAFT_EVENT));
+    return true;
   } catch {
-    // abaikan (kuota penuh / privat)
+    return false;
   }
 }
 
@@ -99,6 +107,10 @@ export function ScriptEditor({
   const [savedDraft, setSavedDraft] = useState<string | null>(null);
   const [draftNotice, setDraftNotice] = useState(false);
   const [draftChecked, setDraftChecked] = useState(false);
+  // (P0-6a, paritas BriefEditor): true bila penyimpanan draf lokal pernah
+  // gagal — tampilkan peringatan non-blokir (sekali, sampai halaman
+  // dimuat ulang).
+  const [draftSaveFailed, setDraftSaveFailed] = useState(false);
   const [prevInitial, setPrevInitial] = useState(initial);
   const [state, formAction, pending] = useActionState(updateScriptAction, {
     ok: false,
@@ -125,11 +137,23 @@ export function ScriptEditor({
   }
 
   // Simpan draf tiap kali nilai berubah (debounce 500 ms). Effect ini hanya
-  // menulis ke external store (localStorage) — bukan ke setState.
+  // menulis ke external store (localStorage) — bukan ke setState, kecuali bila
+  // penyimpanan gagal (P0-6a: beri tahu pengguna, jangan diam-diam).
+  // P0-6b: JANGAN timpa draf yang menunggu keputusan (banner tampil) sebelum
+  // pengguna mengetik apa pun — penyimpanan mount (values = initial) akan
+  // menimpa draf dengan versi tersimpan, sehingga reload berikutnya tidak
+  // lagi menampilkan banner dan draf hilang diam-diam. Begitu pengguna
+  // mengetik, ketikannya yang disimpan (menggantikan draf lama — itu
+  // keputusan sadar); memulihkan/membuang draf juga membuka kembali
+  // penyimpanan normal.
+  const initialValuesJson = JSON.stringify(initialValues);
   useEffect(() => {
-    const timer = setTimeout(() => saveScriptDraft(draftKey, values), 500);
+    if (shouldSkipScriptDraftSave(draftNotice, JSON.stringify(values), initialValuesJson)) return;
+    const timer = setTimeout(() => {
+      if (!saveScriptDraft(draftKey, values)) setDraftSaveFailed(true);
+    }, 500);
     return () => clearTimeout(timer);
-  }, [values, draftKey]);
+  }, [values, draftKey, draftNotice, initialValuesJson]);
 
   const restoreDraft = () => {
     if (!savedDraft) return;
@@ -148,6 +172,7 @@ export function ScriptEditor({
   };
   const discardDraft = () => {
     removeScriptDraft(draftKey);
+    setSavedDraft(null);
     setDraftNotice(false);
   };
 
@@ -189,6 +214,15 @@ export function ScriptEditor({
       <input type="hidden" name="workspaceId" value={workspaceId} />
       <input type="hidden" name="contentItemId" value={contentItemId} />
       <input type="hidden" name="baseVersion" value={baseVersion} />
+      {draftSaveFailed ? (
+        <p
+          role="status"
+          className="rounded-xl border border-[var(--mt-amber-500)] bg-[var(--mt-surface)] p-3 text-sm"
+        >
+          Draf lokal tidak tersimpan — periksa ruang penyimpanan. Perubahan Anda tetap aman setelah
+          script disimpan sebagai versi baru.
+        </p>
+      ) : null}
       {draftNotice ? (
         <div
           role="alert"

@@ -4,6 +4,7 @@ import { useActionState, useEffect } from "react";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
 import { submitForApprovalAction } from "@/features/approval/actions";
+import { formatApprovalError } from "@/lib/format-approval-error";
 
 /**
  * Form submit konten untuk review internal (P4-04).
@@ -47,6 +48,14 @@ export function SubmitForApprovalForm({
       <Button type="submit" size="sm" loading={pending}>
         Ajukan v{versionNumber} untuk approval
       </Button>
+      {/* P0-5: galat TIDAK BOLEH hanya toast (hilang 6 detik) — tampilkan
+          juga inline permanen dengan pesan yang sudah dipetakan ke Bahasa
+          Indonesia, supaya alasan penolakan tetap terbaca. */}
+      {!state.ok && state.message ? (
+        <p role="alert" className="text-sm text-red-600">
+          {formatApprovalError(state.message)}
+        </p>
+      ) : null}
     </form>
   );
 }

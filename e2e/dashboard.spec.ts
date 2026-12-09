@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { ensureSharedOrg, SHARED_ORG_NAME } from "./helpers";
 
 /**
  * Spek regresi Phase 9 — dashboard / Pusat Komando.
@@ -74,11 +75,8 @@ test.describe("dashboard — menghormati ?workspace=", () => {
     await signIn(page);
     const slug = `dash-${Date.now().toString(36)}`;
 
-    await page.goto("/pengaturan/organisasi");
-    await page.getByLabel("Nama organisasi").fill(`Organisasi P9 ${slug}`);
-    await page.getByLabel(/Slug \(huruf kecil/).fill(`org-p9-${slug}`);
-    await page.getByRole("button", { name: "Buat organisasi" }).click();
-    await expect(page.getByText("Organisasi dibuat.")).toBeVisible({ timeout: 30000 });
+    await ensureSharedOrg(page);
+    await page.locator("#ws-org").selectOption({ label: SHARED_ORG_NAME });
     await page.getByLabel("Nama workspace").fill(`Workspace P9 ${slug}`);
     await page.getByLabel("Slug", { exact: true }).fill(`ws-p9-${slug}`);
     await page.getByRole("button", { name: "Buat workspace" }).click();
@@ -135,11 +133,8 @@ test.describe("dashboard — menghormati ?workspace=", () => {
     await signIn(page);
     const slug = `dash-${Date.now().toString(36)}`;
 
-    await page.goto("/pengaturan/organisasi");
-    await page.getByLabel("Nama organisasi").fill(`Organisasi P9 ${slug}`);
-    await page.getByLabel(/Slug \(huruf kecil/).fill(`org-p9-${slug}`);
-    await page.getByRole("button", { name: "Buat organisasi" }).click();
-    await expect(page.getByText("Organisasi dibuat.")).toBeVisible({ timeout: 30000 });
+    await ensureSharedOrg(page);
+    await page.locator("#ws-org").selectOption({ label: SHARED_ORG_NAME });
     await page.getByLabel("Nama workspace").fill(`Workspace P9 ${slug}`);
     await page.getByLabel("Slug", { exact: true }).fill(`ws-p9-${slug}`);
     await page.getByRole("button", { name: "Buat workspace" }).click();

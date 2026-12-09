@@ -254,13 +254,18 @@ export async function getContentItemDetail(
   events: QueryResult<ContentStatusEvent[]>;
   tags: QueryResult<Tag[]>;
 }> {
+  // P1-12: maybeSingle, bukan single — single mengembalikan PGRST116
+  // ("0 rows") sebagai galat sehingga konten yang memang tidak ada tampil
+  // sebagai "Gagal memuat konten: Query gagal." (BT-6c), bukan 404.
+  // maybeSingle mengembalikan data null tanpa galat; halaman memetakan
+  // null → notFound() (404 kontekstual).
   const item = await runQuery<ContentItemWithRelations | null>(
     supabase
       .from("content_items")
       .select(CONTENT_SELECT)
       .eq("id", contentItemId)
       .is("deleted_at", null)
-      .single(),
+      .maybeSingle(),
     null,
   );
   const versions = await runQuery<ContentVersion[]>(

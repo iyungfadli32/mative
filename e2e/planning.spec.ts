@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { ensureSharedOrg, SHARED_ORG_NAME, expectAnonRedirect } from "./helpers";
 import { createHash, randomBytes } from "node:crypto";
 
 /**
@@ -156,15 +157,12 @@ test.describe("penerimaan Phase 2 — planning core @needs-db", () => {
     await signIn(page);
     const slug = `e2e-${Date.now().toString(36)}`;
 
-    // 0. Setup: akun uji baru belum punya organisasi/workspace — tanpa
-    //    workspace, /merek menampilkan empty state "Belum ada workspace"
-    //    dan form brand tidak ada (bukan defect aplikasi; tes harus
-    //    mandiri). Buat org + workspace dulu (pola auth.spec.ts).
-    await page.goto("/pengaturan/organisasi");
-    await page.getByLabel("Nama organisasi").fill(`Organisasi E2E ${slug}`);
-    await page.getByLabel(/Slug \(huruf kecil/).fill(`org-${slug}`);
-    await page.getByRole("button", { name: "Buat organisasi" }).click();
-    await expect(page.getByText("Organisasi dibuat.")).toBeVisible({ timeout: 30000 });
+    // 0. Setup: org bersama dipakai ulang (P0-8, e2e/helpers.ts) +
+    //    workspace baru per tes — tanpa workspace, /merek menampilkan
+    //    empty state "Belum ada workspace" dan form brand tidak ada
+    //    (bukan defect aplikasi; tes harus mandiri).
+    await ensureSharedOrg(page);
+    await page.locator("#ws-org").selectOption({ label: SHARED_ORG_NAME });
     await page.getByLabel("Nama workspace").fill(`Workspace E2E ${slug}`);
     await page.getByLabel("Slug", { exact: true }).fill(`ws-${slug}`);
     await page.getByRole("button", { name: "Buat workspace" }).click();
@@ -341,11 +339,8 @@ test.describe("perbaikan kritis planning (b) K-1 / K-2 / K-3 @needs-db", () => {
   }
 
   async function buatOrganisasiWorkspace(page: import("@playwright/test").Page, slug: string) {
-    await page.goto("/pengaturan/organisasi");
-    await page.getByLabel("Nama organisasi").fill(`Organisasi E2E ${slug}`);
-    await page.getByLabel(/Slug \(huruf kecil/).fill(`org-${slug}`);
-    await page.getByRole("button", { name: "Buat organisasi" }).click();
-    await expect(page.getByText("Organisasi dibuat.")).toBeVisible({ timeout: 30000 });
+    await ensureSharedOrg(page);
+    await page.locator("#ws-org").selectOption({ label: SHARED_ORG_NAME });
     await page.getByLabel("Nama workspace").fill(`Workspace E2E ${slug}`);
     await page.getByLabel("Slug", { exact: true }).fill(`ws-${slug}`);
     await page.getByRole("button", { name: "Buat workspace" }).click();
@@ -549,17 +544,17 @@ test.describe("perbaikan kritis planning (b) K-1 / K-2 / K-3 @needs-db", () => {
     await expect(page.getByRole("heading", { name: "Buat konten" })).toBeVisible({
       timeout: 30000,
     });
-  // Param ?workspace= saja tidak cukup menjamin konteks workspace anggota:
-  // di run mobile terakhir halaman jatuh ke workspace lama anggota
-  // (workspaces[0]) sehingga daftar brand menampilkan Brand A workspace
-  // lama. Paksa konteks lewat pemilih workspace -- cara yang sama dipakai
-  // pengguna -- lalu tunggu sampai pemilih menunjuk workspace mobile
-  // sebelum memeriksa daftar brand.
-  const switcher = page.getByLabel("Pindah workspace");
-  if (await switcher.isVisible().catch(() => false)) {
-    await switcher.selectOption(wsId);
-    await expect(switcher).toHaveValue(wsId, { timeout: 30000 });
-  }
+    // Param ?workspace= saja tidak cukup menjamin konteks workspace anggota:
+    // di run mobile terakhir halaman jatuh ke workspace lama anggota
+    // (workspaces[0]) sehingga daftar brand menampilkan Brand A workspace
+    // lama. Paksa konteks lewat pemilih workspace -- cara yang sama dipakai
+    // pengguna -- lalu tunggu sampai pemilih menunjuk workspace mobile
+    // sebelum memeriksa daftar brand.
+    const switcher = page.getByLabel("Pindah workspace");
+    if (await switcher.isVisible().catch(() => false)) {
+      await switcher.selectOption(wsId);
+      await expect(switcher).toHaveValue(wsId, { timeout: 30000 });
+    }
     const brandSelect = page.getByLabel(/Brand/);
     await expect(brandSelect.locator("option", { hasText: brandA })).toHaveCount(1);
     await expect(brandSelect.locator("option", { hasText: brandB })).toHaveCount(0);
@@ -579,14 +574,14 @@ test.describe("smoke — halaman perencanaan (tanpa login)", () => {
       ["/board", "Papan Produksi"],
       ["/cari", "Pencarian"],
     ];
-    for (const [href, heading] of pages) {
-      await page.goto(href);
-      await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible();
-      await expect(page.getByText("Anda belum masuk")).toBeVisible();
+    for (const [href] of pages) {
+      await expectAnonRedirect(page, href);
     }
   });
 
   test("sidebar menampilkan tautan perencanaan yang aktif", async ({ page }) => {
+    test.skip(!hasTestAccount, "Butuh akun uji (E2E_TEST_EMAIL/PASSWORD).");
+    await signIn(page);
     await page.goto("/dashboard");
     // Mobile: sidebar disembunyikan < md SESUAI DESAIN (Dok 02 §2) — periksa
     // navigasi bawah ("Kalender") + halaman /lainnya ("Papan Produksi",
@@ -611,10 +606,11 @@ test.describe("smoke — halaman perencanaan (tanpa login)", () => {
     await expect(page.getByRole("link", { name: "Konten", exact: true }).first()).toBeVisible();
   });
 
-  test("pencarian: halaman menampilkan judul + ajakan masuk saat belum login", async ({ page }) => {
+  test("pencarian: halaman menampilkan judul + form cari global saat masuk", async ({ page }) => {
+    test.skip(!hasTestAccount, "Butuh akun uji (E2E_TEST_EMAIL/PASSWORD).");
+    await signIn(page);
     await page.goto("/cari");
     await expect(page.getByRole("heading", { name: "Pencarian" })).toBeVisible();
-    await expect(page.getByText("Anda belum masuk")).toBeVisible();
     // Pencarian global di topbar hanya terlihat di desktop — di mobile
     // form-nya `hidden md:block` SESUAI DESAIN (topbar mobile menampilkan
     // nama workspace), jadi mobile memeriksa sebaliknya.

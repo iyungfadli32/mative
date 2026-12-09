@@ -56,6 +56,26 @@ function MemberScopeForm({
     ok: false,
     message: "",
   });
+  // P1-13 (BT-6b b): mode + centang HARUS selaras dengan prop server.
+  // useState awal saja membuat radio tetap "Semua brand" sesudah menyimpan
+  // "Hanya brand terpilih" (label tabel berubah, radio tidak) — basi.
+  // Pola "adjusting state during render" yang sama dipakai
+  // ScriptEditor/BriefEditor. Bila simpan gagal, kembalikan ke nilai server.
+  const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set(member.brandScope ?? []));
+  const [prevScope, setPrevScope] = useState(member.brandScope);
+  const [prevActionState, setPrevActionState] = useState(state);
+  if (prevScope !== member.brandScope) {
+    setPrevScope(member.brandScope);
+    setMode(member.brandScope === null ? "all" : "custom");
+    setCheckedIds(new Set(member.brandScope ?? []));
+  }
+  if (prevActionState !== state) {
+    setPrevActionState(state);
+    if (!state.ok && state.message) {
+      setMode(member.brandScope === null ? "all" : "custom");
+      setCheckedIds(new Set(member.brandScope ?? []));
+    }
+  }
   const scopeLabel =
     member.brandScope === null
       ? "Semua brand"
@@ -100,7 +120,15 @@ function MemberScopeForm({
                     type="checkbox"
                     name="brandIds"
                     value={b.id}
-                    defaultChecked={member.brandScope?.includes(b.id) ?? false}
+                    checked={checkedIds.has(b.id)}
+                    onChange={(e) => {
+                      setCheckedIds((prev) => {
+                        const next = new Set(prev);
+                        if (e.target.checked) next.add(b.id);
+                        else next.delete(b.id);
+                        return next;
+                      });
+                    }}
                   />
                   {b.name}
                 </label>

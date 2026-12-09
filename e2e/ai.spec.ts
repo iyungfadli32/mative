@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { ensureSharedOrg, SHARED_ORG_NAME, expectAnonRedirect } from "./helpers";
 
 /**
  * Spek penerimaan Phase 8 — AI Assistant (P8-06).
@@ -67,11 +68,8 @@ async function gotoWs(page: import("@playwright/test").Page, path: string, wsId:
 
 /** Setup org + workspace + brand + konten (v1) — dipakai tes A8.1–A8.5. */
 async function setupContent(page: import("@playwright/test").Page, slug: string) {
-  await page.goto("/pengaturan/organisasi");
-  await page.getByLabel("Nama organisasi").fill(`Organisasi P8 ${slug}`);
-  await page.getByLabel(/Slug \(huruf kecil/).fill(`org-p8-${slug}`);
-  await page.getByRole("button", { name: "Buat organisasi" }).click();
-  await expect(page.getByText("Organisasi dibuat.")).toBeVisible({ timeout: 30000 });
+  await ensureSharedOrg(page);
+  await page.locator("#ws-org").selectOption({ label: SHARED_ORG_NAME });
   await page.getByLabel("Nama workspace").fill(`Workspace P8 ${slug}`);
   await page.getByLabel("Slug", { exact: true }).fill(`ws-p8-${slug}`);
   await page.getByRole("button", { name: "Buat workspace" }).click();
@@ -229,8 +227,7 @@ test.describe("ai — setup state, aksi tanpa provider, kuota, injeksi, D-010", 
 });
 
 test.describe("smoke — halaman AI (tanpa login)", () => {
-  test("halaman AI menampilkan ajakan masuk", async ({ page }) => {
-    await page.goto("/ai");
-    await expect(page.getByText("Anda belum masuk")).toBeVisible();
+  test("halaman AI mengarahkan anon ke /masuk", async ({ page }) => {
+    await expectAnonRedirect(page, "/ai");
   });
 });

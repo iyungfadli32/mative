@@ -13,6 +13,7 @@
  */
 import fs from "node:fs";
 import { test, expect } from "@playwright/test";
+import { ensureSharedOrg, SHARED_ORG_NAME, expectAnonRedirect } from "./helpers";
 
 const hasTestAccount = Boolean(process.env.E2E_TEST_EMAIL && process.env.E2E_TEST_PASSWORD);
 
@@ -29,11 +30,8 @@ async function signIn(page: import("@playwright/test").Page) {
 }
 
 async function setupWorkspace(page: import("@playwright/test").Page, slug: string) {
-  await page.goto("/pengaturan/organisasi");
-  await page.getByLabel("Nama organisasi").fill(`Organisasi E2E ${slug}`);
-  await page.getByLabel(/Slug \(huruf kecil/).fill(`org-p5-${slug}`);
-  await page.getByRole("button", { name: "Buat organisasi" }).click();
-  await expect(page.getByText("Organisasi dibuat.")).toBeVisible({ timeout: 30000 });
+  await ensureSharedOrg(page);
+  await page.locator("#ws-org").selectOption({ label: SHARED_ORG_NAME });
   await page.getByLabel("Nama workspace").fill(`Workspace E2E ${slug}`);
   await page.getByLabel("Slug", { exact: true }).fill(`ws-p5-${slug}`);
   await page.getByRole("button", { name: "Buat workspace" }).click();
@@ -263,9 +261,7 @@ test.describe("penerimaan Phase 5 — campaign & visual planning @needs-db", () 
 });
 
 test.describe("smoke — halaman Phase 5 (tanpa login)", () => {
-  test("halaman Template menampilkan judul + ajakan masuk", async ({ page }) => {
-    await page.goto("/template");
-    await expect(page.getByRole("heading", { name: "Template", exact: true })).toBeVisible();
-    await expect(page.getByText("Anda belum masuk")).toBeVisible();
+  test("halaman Template mengarahkan anon ke /masuk", async ({ page }) => {
+    await expectAnonRedirect(page, "/template");
   });
 });

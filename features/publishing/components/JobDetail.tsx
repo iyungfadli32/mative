@@ -91,7 +91,12 @@ export function JobDetail({
         </p>
       </section>
 
-      {job.published_post ? (
+      {/* P1-14: bukti terbit HANYA pada job yang mengonfirmasikannya
+          (status 'published'). published_posts unik per placement dan
+          query melampirkannya per placement, sehingga sebelum perbaikan
+          ini SEMUA job placement yang sama menampilkan bukti yang sama —
+          termasuk job gagal/dibatalkan yang tidak pernah menerbitkannya. */}
+      {job.status === "published" && job.published_post ? (
         <section className="flex flex-col gap-2 rounded-[10px] border border-[var(--mt-border)] p-4">
           <h3 className="text-sm font-semibold">Bukti terbit (konfirmasi manual)</h3>
           <p className="text-sm">

@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { ensureSharedOrg, SHARED_ORG_NAME, expectAnonRedirect } from "./helpers";
 import { deflateSync } from "node:zlib";
 import { randomBytes } from "node:crypto";
 
@@ -106,15 +107,12 @@ test.describe("penerimaan Phase 3 — production operations @needs-db", () => {
     await signIn(page);
     const slug = `p3-${Date.now().toString(36)}`;
 
-    // 0a. Setup: akun uji baru belum punya organisasi/workspace — tanpa
-    //     workspace, /merek menampilkan empty state "Belum ada workspace"
-    //     dan form brand tidak ada (bukan defect aplikasi; tes harus
-    //     mandiri). Buat org + workspace dulu (pola auth.spec.ts).
-    await page.goto("/pengaturan/organisasi");
-    await page.getByLabel("Nama organisasi").fill(`Organisasi P3 ${slug}`);
-    await page.getByLabel(/Slug \(huruf kecil/).fill(`org-p3-${slug}`);
-    await page.getByRole("button", { name: "Buat organisasi" }).click();
-    await expect(page.getByText("Organisasi dibuat.")).toBeVisible({ timeout: 30000 });
+    // 0a. Setup: org bersama dipakai ulang (P0-8, e2e/helpers.ts) +
+    //     workspace baru per tes — tanpa workspace, /merek menampilkan
+    //     empty state "Belum ada workspace" dan form brand tidak ada
+    //     (bukan defect aplikasi; tes harus mandiri).
+    await ensureSharedOrg(page);
+    await page.locator("#ws-org").selectOption({ label: SHARED_ORG_NAME });
     await page.getByLabel("Nama workspace").fill(`Workspace P3 ${slug}`);
     await page.getByLabel("Slug", { exact: true }).fill(`ws-p3-${slug}`);
     await page.getByRole("button", { name: "Buat workspace" }).click();
@@ -215,8 +213,8 @@ test.describe("penerimaan Phase 3 — production operations @needs-db", () => {
     await page.getByRole("tab", { name: "Media" }).click();
     await page.locator("main").getByRole("link", { name: "Pustaka Aset" }).click();
     await expect(page.getByRole("heading", { name: "Pustaka Aset" })).toBeVisible({
-    timeout: 30000,
-  });
+      timeout: 30000,
+    });
     await page.getByLabel(/Pilih file \(PNG, JPEG, WebP, MP4, WebM, PDF/).setInputFiles({
       name: `aset-p3-${slug}.png`,
       mimeType: "image/png",
@@ -285,11 +283,8 @@ test.describe("penerimaan Phase 3 — production operations @needs-db", () => {
 
     // Setup mandiri: org + workspace baru (pola yang sama seperti tes
     // utama — akun uji baru belum punya workspace).
-    await page.goto("/pengaturan/organisasi");
-    await page.getByLabel("Nama organisasi").fill(`Organisasi P3 2MB ${slug}`);
-    await page.getByLabel(/Slug \(huruf kecil/).fill(`org-p3-2mb-${slug}`);
-    await page.getByRole("button", { name: "Buat organisasi" }).click();
-    await expect(page.getByText("Organisasi dibuat.")).toBeVisible({ timeout: 30000 });
+    await ensureSharedOrg(page);
+    await page.locator("#ws-org").selectOption({ label: SHARED_ORG_NAME });
     await page.getByLabel("Nama workspace").fill(`Workspace P3 2MB ${slug}`);
     await page.getByLabel("Slug", { exact: true }).fill(`ws-p3-2mb-${slug}`);
     await page.getByRole("button", { name: "Buat workspace" }).click();
@@ -304,8 +299,8 @@ test.describe("penerimaan Phase 3 — production operations @needs-db", () => {
 
     await page.goto("/pustaka");
     await expect(page.getByRole("heading", { name: "Pustaka Aset" })).toBeVisible({
-    timeout: 30000,
-  });
+      timeout: 30000,
+    });
     await page.getByLabel(/Pilih file \(PNG, JPEG, WebP, MP4, WebM, PDF/).setInputFiles({
       name: `aset-2mb-${slug}.png`,
       mimeType: "image/png",
@@ -328,14 +323,14 @@ test.describe("smoke — halaman Phase 3 (tanpa login)", () => {
       ["/pustaka", "Pustaka Aset"],
       ["/template-brief", "Template Brief"],
     ];
-    for (const [href, heading] of pages) {
-      await page.goto(href);
-      await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible();
-      await expect(page.getByText("Anda belum masuk")).toBeVisible();
+    for (const [href] of pages) {
+      await expectAnonRedirect(page, href);
     }
   });
 
   test("sidebar menampilkan tautan produksi yang aktif", async ({ page }) => {
+    test.skip(!hasTestAccount, "Butuh akun uji (E2E_TEST_EMAIL/PASSWORD).");
+    await signIn(page);
     await page.goto("/dashboard");
     // Mobile: sidebar disembunyikan < md SESUAI DESAIN (Dok 02 §2) — ketiga
     // tautan diperiksa di halaman /lainnya sebagai gantinya.

@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { ensureSharedOrg, SHARED_ORG_NAME } from "./helpers";
 import { createHash, randomBytes } from "node:crypto";
 
 /**
@@ -65,10 +66,9 @@ async function switchToWorkspace(
   // dibatalkan oleh navigasi yang masih berjalan (terlihat di WebKit HP).
   // Tunggu sampai URL benar-benar mendarat di workspace baru DAN jaringan
   // tenang (payload RSC sudah tiba), baru periksa teksnya.
-  await page.waitForURL(
-    (url) => new URL(url).searchParams.get("workspace") === wsId,
-    { timeout: 30000 },
-  );
+  await page.waitForURL((url) => new URL(url).searchParams.get("workspace") === wsId, {
+    timeout: 30000,
+  });
   await page.waitForLoadState("networkidle", { timeout: 30000 });
   await expect(page.getByText(`Workspace: ${workspaceName}`)).toBeVisible({
     timeout: 30000,
@@ -176,11 +176,8 @@ test.describe("K-1 self-promotion — member tidak bisa jadi owner lewat PostgRE
 
       // 1. Owner: masuk + buat organisasi + workspace baru (jalur RPC 0024).
       await signIn(ownerPage, ownerEmail, ownerPassword);
-      await ownerPage.goto("/pengaturan/organisasi");
-      await ownerPage.getByLabel("Nama organisasi").fill(`Organisasi K1 ${slug}`);
-      await ownerPage.getByLabel(/Slug \(huruf kecil/).fill(`org-k1-${slug}`);
-      await ownerPage.getByRole("button", { name: "Buat organisasi" }).click();
-      await expect(ownerPage.getByText("Organisasi dibuat.")).toBeVisible({ timeout: 30000 });
+      await ensureSharedOrg(ownerPage);
+      await ownerPage.locator("#ws-org").selectOption({ label: SHARED_ORG_NAME });
       await ownerPage.getByLabel("Nama workspace").fill(`Workspace K1 ${slug}`);
       await ownerPage.getByLabel("Slug", { exact: true }).fill(`ws-k1-${slug}`);
       await ownerPage.getByRole("button", { name: "Buat workspace" }).click();
@@ -188,12 +185,13 @@ test.describe("K-1 self-promotion — member tidak bisa jadi owner lewat PostgRE
       // Workspace kedua (dummy) agar switcher tampil: WorkspaceSwitcher
       // hanya dirender bila pengguna punya >1 workspace (return null bila
       // <= 1) — tanpa ini switchToWorkspace selalu null di tes pertama.
+      await ownerPage.locator("#ws-org").selectOption({ label: SHARED_ORG_NAME });
       await ownerPage.getByLabel("Nama workspace").fill(`Workspace K1 Dummy ${slug}`);
       await ownerPage.getByLabel("Slug", { exact: true }).fill(`ws-k1-dummy-${slug}`);
       await ownerPage.getByRole("button", { name: "Buat workspace" }).click();
       await expect(ownerPage.getByText("Workspace dibuat.")).toBeVisible({ timeout: 30000 });
-    // Muat ulang agar shell memuat daftar workspace yang segar (switcher hanya tampil bila >= 2 workspace).
-    await ownerPage.goto("/pengaturan/organisasi");
+      // Muat ulang agar shell memuat daftar workspace yang segar (switcher hanya tampil bila >= 2 workspace).
+      await ownerPage.goto("/pengaturan/organisasi");
 
       // 2. Ambil UUID workspace baru lewat switcher (untuk ?workspace=).
       await ownerPage.goto("/merek");
@@ -272,7 +270,9 @@ test.describe("K-1 self-promotion — member tidak bisa jadi owner lewat PostgRE
       await ownerPage.goto(`/pengaturan/anggota?workspace=${wsId}`);
       await expect(ownerPage.getByText(member2Uid)).toBeVisible({ timeout: 30000 });
       await expect(ownerPage.getByRole("cell", { name: "Pemilik" })).toHaveCount(1);
-      await expect(ownerPage.locator("tr", { hasText: member2Email }).getByRole("cell", { name: "Kreator" })).toBeVisible();
+      await expect(
+        ownerPage.locator("tr", { hasText: member2Email }).getByRole("cell", { name: "Kreator" }),
+      ).toBeVisible();
     } finally {
       await ownerCtx.close();
       await memberCtx.close();
@@ -291,11 +291,8 @@ test.describe("K-1 self-promotion — member tidak bisa jadi owner lewat PostgRE
       const slug = `k1r-${Date.now().toString(36)}`;
 
       await signIn(ownerPage, ownerEmail, ownerPassword);
-      await ownerPage.goto("/pengaturan/organisasi");
-      await ownerPage.getByLabel("Nama organisasi").fill(`Organisasi K1R ${slug}`);
-      await ownerPage.getByLabel(/Slug \(huruf kecil/).fill(`org-k1r-${slug}`);
-      await ownerPage.getByRole("button", { name: "Buat organisasi" }).click();
-      await expect(ownerPage.getByText("Organisasi dibuat.")).toBeVisible({ timeout: 30000 });
+      await ensureSharedOrg(ownerPage);
+      await ownerPage.locator("#ws-org").selectOption({ label: SHARED_ORG_NAME });
       await ownerPage.getByLabel("Nama workspace").fill(`Workspace K1R ${slug}`);
       await ownerPage.getByLabel("Slug", { exact: true }).fill(`ws-k1r-${slug}`);
       await ownerPage.getByRole("button", { name: "Buat workspace" }).click();
@@ -303,12 +300,13 @@ test.describe("K-1 self-promotion — member tidak bisa jadi owner lewat PostgRE
       // Workspace kedua (dummy) agar switcher tampil: WorkspaceSwitcher
       // hanya dirender bila pengguna punya >1 workspace (return null bila
       // <= 1) — tanpa ini switchToWorkspace selalu null di tes pertama.
+      await ownerPage.locator("#ws-org").selectOption({ label: SHARED_ORG_NAME });
       await ownerPage.getByLabel("Nama workspace").fill(`Workspace K1R Dummy ${slug}`);
       await ownerPage.getByLabel("Slug", { exact: true }).fill(`ws-k1r-dummy-${slug}`);
       await ownerPage.getByRole("button", { name: "Buat workspace" }).click();
       await expect(ownerPage.getByText("Workspace dibuat.")).toBeVisible({ timeout: 30000 });
-    // Muat ulang agar shell memuat daftar workspace yang segar (switcher hanya tampil bila >= 2 workspace).
-    await ownerPage.goto("/pengaturan/organisasi");
+      // Muat ulang agar shell memuat daftar workspace yang segar (switcher hanya tampil bila >= 2 workspace).
+      await ownerPage.goto("/pengaturan/organisasi");
 
       // Pembuat workspace HARUS menjadi owner (jalur RPC 0024): di halaman
       // anggota, barisnya ber-role Pemilik dan workspace-nya terlihat.

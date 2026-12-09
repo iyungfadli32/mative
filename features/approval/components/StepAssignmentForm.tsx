@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { assignWorkflowStepAction } from "@/features/approval/actions";
 import { APPROVAL_ROLES } from "@/lib/validation/schemas";
@@ -35,6 +35,32 @@ export function StepAssignmentForm({
     ok: false,
     message: "",
   });
+  // P1-13: select TERKONTROL + selaras dengan prop server (pola
+  // "adjusting state during render" yang dipakai ScriptEditor/BriefEditor).
+  // defaultValue (uncontrolled) membuat select tetap menampilkan nilai lama
+  // sesudah revalidasi — basi. Bila simpan GAGAL, kembalikan ke nilai server
+  // (perilaku revert yang benar di BT-6b(a)); bila berhasil, revalidasi
+  // mengubah prop dan select mengikuti nilai server yang baru.
+  const [roleValue, setRoleValue] = useState(assigneeRole ?? "");
+  const [userValue, setUserValue] = useState(assigneeUserId ?? "");
+  const [prevRole, setPrevRole] = useState(assigneeRole);
+  const [prevUser, setPrevUser] = useState(assigneeUserId);
+  const [prevActionState, setPrevActionState] = useState(state);
+  if (prevRole !== assigneeRole) {
+    setPrevRole(assigneeRole);
+    setRoleValue(assigneeRole ?? "");
+  }
+  if (prevUser !== assigneeUserId) {
+    setPrevUser(assigneeUserId);
+    setUserValue(assigneeUserId ?? "");
+  }
+  if (prevActionState !== state) {
+    setPrevActionState(state);
+    if (!state.ok && state.message) {
+      setRoleValue(assigneeRole ?? "");
+      setUserValue(assigneeUserId ?? "");
+    }
+  }
   return (
     <form
       action={formAction}
@@ -49,7 +75,8 @@ export function StepAssignmentForm({
         Tugaskan ke role
         <select
           name="assigneeRole"
-          defaultValue={assigneeRole ?? ""}
+          value={roleValue}
+          onChange={(e) => setRoleValue(e.target.value)}
           className="h-9 rounded-[10px] border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 text-sm"
         >
           <option value="">— Tidak ditugaskan ke role —</option>
@@ -64,7 +91,8 @@ export function StepAssignmentForm({
         atau ke pengguna eksplisit
         <select
           name="assigneeUserId"
-          defaultValue={assigneeUserId ?? ""}
+          value={userValue}
+          onChange={(e) => setUserValue(e.target.value)}
           className="h-9 rounded-[10px] border border-[var(--mt-border)] bg-[var(--mt-surface)] px-3 text-sm"
         >
           <option value="">— Tidak ditugaskan ke pengguna —</option>

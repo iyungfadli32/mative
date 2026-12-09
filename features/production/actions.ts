@@ -20,6 +20,7 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
+import { logoInUseMessage } from "./asset-messages";
 import { dbErrorMessage } from "@/lib/db-errors";
 import { requireUser } from "@/lib/action-helpers";
 import { revalidatePath } from "next/cache";
@@ -31,6 +32,7 @@ import {
   assetAttachSchema,
   assetConfirmUploadSchema,
   assetDeleteSchema,
+  assetUploadCancelSchema,
   assetDetachSchema,
   assetPrepareUploadSchema,
   assetConfirmVersionUploadSchema,
@@ -1116,7 +1118,7 @@ export async function confirmAssetUploadAction(input: {
       parsed.data.assetId,
     );
     if (duplicate) {
-      return fail('File ini sudah ada di pustaka sebagai " + duplicate.name + ".', {
+      return fail(`File ini sudah ada di pustaka sebagai "${duplicate.name}".`, {
         duplicateOf: { id: duplicate.id, name: duplicate.name },
       });
     }
@@ -1157,6 +1159,64 @@ export async function confirmAssetUploadAction(input: {
     );
   revalidateProduction();
   return ok("Aset diunggah.", { assetId: parsed.data.assetId });
+}
+
+// P1-15 (perbaikan Rendah, BT-5f): batalkan unggahan aset yang masih
+// 'uploading'. Sebelum perbaikan ini, tombol "Batal" pada dialog duplikat
+// hanya menutup dialog di klien — baris 'uploading' tetap di pustaka tanpa
+// jalan keluar sampai sweeper 60 menit menandainya 'failed'. Aksi ini
+// menghapus objek Storage (bila ada) lalu baris DB, supaya pengguna bisa
+// membatalkan bersih dan mengunggah ulang dari awal. Aset yang sudah
+// 'ready' TIDAK boleh dibatalkan lewat jalur ini — pakai hapus aset.
+// Hanya pengunggah sendiri (dan peran yang boleh mengunggah) yang boleh
+// membatalkan, supaya pengguna lain tidak menghapus unggahan orang lain.
+export async function cancelAssetUploadAction(input: {
+  assetId: string;
+  workspaceId: string;
+}): Promise<ProductionActionResult> {
+  const parsed = assetUploadCancelSchema.safeParse(input);
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Data tidak valid.");
+  const { supabase, user } = await requireUser();
+  if (!supabase || !user)
+    return fail(supabase ? "Anda harus masuk dulu." : SUPABASE_NOT_CONFIGURED_ID);
+  const role = await requireRole(parsed.data.workspaceId, user.id);
+  if (!role || !can(role, "upload_assets")) return fail("Peran Anda tidak boleh mengunggah aset.");
+  const { data: asset } = await supabase
+    .from("assets")
+    .select("id, workspace_id, object_key, uploaded_by, processing_status")
+    .eq("id", parsed.data.assetId)
+    .eq("workspace_id", parsed.data.workspaceId)
+    .single();
+  if (!asset) return fail("Aset tidak ditemukan.");
+  if (asset.processing_status === "ready")
+    return fail("Aset ini sudah terunggah — pakai hapus aset bila ingin membuangnya.");
+  if (asset.processing_status !== "uploading")
+    return fail("Unggahan ini sudah tidak aktif — tidak ada yang perlu dibatalkan.");
+  if (asset.uploaded_by !== user.id)
+    return fail("Hanya pengunggah aset ini yang boleh membatalkan unggahannya.");
+  // Hapus objek Storage dulu (pola yang sama dengan deleteAssetAction):
+  // bila gagal, baris DB TIDAK dihapus supaya tidak lahir file yatim.
+  // Objek yang memang sudah tidak ada dianggap sudah bersih.
+  if (asset.object_key) {
+    const admin = getSupabaseAdminClient();
+    if (admin) {
+      const { error: removeError } = await admin.storage
+        .from(ASSET_BUCKET)
+        .remove([asset.object_key as string]);
+      if (removeError && !/not found/i.test(removeError.message)) {
+        return fail(
+          `Gagal menghapus file aset dari penyimpanan: ${removeError.message}. Unggahan belum dibatalkan; coba lagi.`,
+        );
+      }
+    }
+  }
+  const { error } = await supabase.from("assets").delete().eq("id", parsed.data.assetId);
+  if (error)
+    return fail(
+      dbErrorMessage(error, "Gagal membatalkan unggahan", PLANNING_TABLES_UNAVAILABLE_ID),
+    );
+  revalidateProduction();
+  return ok("Unggahan dibatalkan — file yang sudah ada tetap tersimpan.");
 }
 
 // Perbaikan (c) T-1: unggah ulang aset yang gagal -- baris DB dipakai ulang
@@ -1666,9 +1726,7 @@ export async function deleteAssetAction(
       ),
     );
   if (logoUse.data) {
-    return fail(
-      'Aset dipakai sebagai logo brand " + logoUse.data.name + " — ganti logo dulu sebelum menghapus.',
-    );
+    return fail(logoInUseMessage(logoUse.data.name));
   }
   const { data: asset } = await supabase
     .from("assets")

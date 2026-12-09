@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { ensureSharedOrg, SHARED_ORG_NAME } from "./helpers";
 
 /**
  * Spek penerimaan Phase 9 — bukti hapus anggota end-to-end (Dok 06 §8
@@ -69,11 +70,8 @@ test.describe("hapus anggota — owner mencabut akses anggota @needs-db", () => 
 
       // 1. Owner: masuk + buat organisasi + workspace baru.
       await signIn(ownerPage, ownerEmail, ownerPassword);
-      await ownerPage.goto("/pengaturan/organisasi");
-      await ownerPage.getByLabel("Nama organisasi").fill(`Organisasi P9 ${slug}`);
-      await ownerPage.getByLabel(/Slug \(huruf kecil/).fill(`org-p9-${slug}`);
-      await ownerPage.getByRole("button", { name: "Buat organisasi" }).click();
-      await expect(ownerPage.getByText("Organisasi dibuat.")).toBeVisible({ timeout: 30000 });
+      await ensureSharedOrg(ownerPage);
+      await ownerPage.locator("#ws-org").selectOption({ label: SHARED_ORG_NAME });
       await ownerPage.getByLabel("Nama workspace").fill(`Workspace P9 ${slug}`);
       await ownerPage.getByLabel("Slug", { exact: true }).fill(`ws-p9-${slug}`);
       await ownerPage.getByRole("button", { name: "Buat workspace" }).click();

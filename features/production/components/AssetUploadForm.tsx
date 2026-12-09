@@ -2,7 +2,11 @@
 
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { confirmAssetUploadAction, prepareAssetUploadAction } from "../actions";
+import {
+  cancelAssetUploadAction,
+  confirmAssetUploadAction,
+  prepareAssetUploadAction,
+} from "../actions";
 import { ALLOWED_ASSET_MIME_TYPES, MAX_ASSET_BYTES } from "../constants";
 
 /**
@@ -129,10 +133,22 @@ export function AssetUploadForm({ workspaceId }: { workspaceId: string }) {
     setPhase("");
   };
 
-  const cancelDuplicate = () => {
+  // P1-15: "Batal" menghapus unggahan yang menggantung (baris 'uploading'
+  // + objek Storage) lewat server, bukan sekadar menutup dialog — sebelum
+  // perbaikan ini barisnya tetap di pustaka tanpa jalan keluar.
+  const cancelDuplicate = async () => {
+    if (!duplicate) return;
+    setPending(true);
+    setPhase("Membatalkan unggahan...");
+    const cancelled = await cancelAssetUploadAction({
+      assetId: duplicate.assetId,
+      workspaceId,
+    });
     setDuplicate(null);
-    setState({ ok: false, message: "Unggahan dibatalkan — file yang sudah ada tetap tersimpan." });
-    formRef.current?.reset();
+    setState({ ok: cancelled.ok, message: cancelled.message });
+    if (cancelled.ok) formRef.current?.reset();
+    setPending(false);
+    setPhase("");
   };
 
   return (

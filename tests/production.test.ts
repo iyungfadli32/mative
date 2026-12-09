@@ -23,6 +23,7 @@ import {
   assetPrepareVersionUploadSchema,
   assetRestoreVersionSchema,
   assetRetryUploadSchema,
+  assetUploadCancelSchema,
   briefSnapshotSchema,
   briefTemplateSchemaJson,
   commentSchema,
@@ -262,6 +263,27 @@ describe("skema Zod upload signed URL (perbaikan (c) K-1)", () => {
     ]);
   });
 
+  it("assetUploadCancelSchema menerima pasangan UUID valid, menolak bukan-UUID (P1-15)", () => {
+    expect(
+      assetUploadCancelSchema.safeParse({
+        assetId: "a1111111-1111-4111-8111-111111111111",
+        workspaceId: "b2222222-2222-4222-8222-222222222222",
+      }).success,
+    ).toBe(true);
+    expect(
+      assetUploadCancelSchema.safeParse({
+        assetId: "bukan-uuid",
+        workspaceId: "b2222222-2222-4222-8222-222222222222",
+      }).success,
+    ).toBe(false);
+    expect(
+      assetUploadCancelSchema.safeParse({
+        assetId: "a1111111-1111-4111-8111-111111111111",
+        workspaceId: "bukan-uuid",
+      }).success,
+    ).toBe(false);
+  });
+
   it("assetPrepareUploadSchema menerima metadata upload 2 MB yang valid", () => {
     const parsed = assetPrepareUploadSchema.safeParse(validPrepare);
     expect(parsed.success).toBe(true);
@@ -445,5 +467,17 @@ describe("parseAssetSort — urut Pustaka (R-1 b R-3)", () => {
     expect(parseAssetSort("")).toBe("terbaru");
     expect(parseAssetSort("acak")).toBe("terbaru");
     expect(parseAssetSort(42)).toBe("terbaru");
+  });
+});
+
+describe("logoInUseMessage (P1-17)", () => {
+  it("menampilkan nama brand sebenarnya, tanpa fragmen kode", async () => {
+    const { logoInUseMessage } = await import("@/features/production/asset-messages");
+    const message = logoInUseMessage("Brand VR");
+    expect(message).toContain("Brand VR");
+    expect(message).not.toContain('"+');
+    expect(message).toBe(
+      'Aset dipakai sebagai logo brand "Brand VR" — ganti logo dulu sebelum menghapus.',
+    );
   });
 });
