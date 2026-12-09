@@ -28,23 +28,27 @@ describe("batch S-11: S-1 health check memeriksa database", () => {
     expect(health).toContain('"unconfigured"');
   });
 
-  it("menilai 4xx GoTrue sebagai layanan menjawab, hanya 5xx sebagai gangguan", () => {
-    // 4xx GoTrue (mis. 401) berarti gateway menjawab, bukan outage — tapi
-    // keputusan akhir ada di probe PostgREST (P0-7): 401 di sana = kunci
-    // salah → degraded, bukan ok.
+  it("menilai 4xx GoTrue sebagai kunci ditolak → degraded (P0-7)", () => {
+    // 4xx GoTrue berarti gateway menolak kunci — sebelum P0-7 ini dipetakan
+    // ke "ok" sehingga kunci salah tidak pernah terdeteksi. Keputusan akhir
+    // ada di probe PostgREST: 401 dengan body PostgREST (42501) = ok.
     expect(health).toContain("res.status >= 500");
     expect(health).not.toContain("unauthorized");
-    expect(health).toContain("rest.status === 401");
-    expect(health).toContain('"degraded"');
+    expect(health).toContain('if (res.status >= 400) return "degraded";');
   });
 
-  it("probe PostgREST memakai apikey + Bearer seperti supabase-js (P0-7)", () => {
-    // Sebelum P0-7 hanya header apikey (tanpa Bearer) ke GoTrue — kunci
-    // salah tidak pernah terdeteksi. Probe PostgREST mengirim keduanya,
-    // persis seperti yang dikirim supabase-js, supaya 401 berarti kunci
-    // ditolak untuk akses data.
-    expect(health).toContain("/rest/v1/");
-    expect(health).toContain("Authorization: `Bearer ${publicKey}`");
+  it("probe PostgREST tanpa Bearer, bedakan 401 grant dari 401 kunci salah (P0-7)", () => {
+    // Kunci publishable (sb_publishable_…) DITOLAK PostgREST root dalam
+    // kedua bentuk header (401 bahkan bila kunci valid — dibuktikan
+    // langsung 2026-12-09; percobaan pertama P0-7 dengan Bearer membuat
+    // live /api/health 503 + CI timeout). Probe memakai satu baris tabel
+    // inti (hanya apikey) dan membaca `code` PostgREST: 42501 = kunci
+    // diterima + PostgREST hidup (anon memang tanpa grant); tanpa code =
+    // kunci salah → degraded.
+    expect(health).toContain("/rest/v1/workspaces?select=id&limit=1");
+    expect(health).toContain("headers: { apikey: publicKey }");
+    expect(health).not.toContain("Bearer ${publicKey}");
+    expect(health).toContain("/^(42|PGRST)/");
   });
 
   it("tidak memakai service key dan tidak menyebut URL Supabase", () => {
