@@ -11,6 +11,12 @@
 -- lalu dibatalkan (rollback) di akhir. Asumsi: migrasi 0041 + 0042 live.
 -- Catatan: 0042 memperbaiki guard PLACEMENT_CHANGED di confirm (0041
 -- membandingkan snapshot job dengan content_versions — selalu berbeda).
+-- Tanggal fixture RELATIF terhadap now() (basis: jadwal utama = now()+2
+-- hari; klaster konfirmasi S-5 = now()-9 hari) agar tidak busuk tanggal
+-- — versi tanggal tetap Des 2026 gagal 9 tes pada 24 Des 2026 sesudah
+-- jadwalnya lewat. now() konstan dalam satu transaksi, jadi asersi
+-- kesamaan jadwal tetap persis. String idempotency_key fixture sisip
+-- langsung sengaja dibiarkan apa adanya (hanya penanda unik).
 begin;
 select plan(39);
 
@@ -212,17 +218,17 @@ values ('e9300000-0000-4000-8000-000000000051', 'e9300000-0000-4000-8000-0000000
 -- ===== Fixture: placement (P2 tanpa jadwal agar tidak mengganggu job P1) =====
 insert into public.content_placements (id, content_item_id, social_channel_id, platform_format, distribution_status, scheduled_at, timezone)
 values
-  ('e9300000-0000-4000-8000-000000000060', 'e9300000-0000-4000-8000-000000000030', 'e9300000-0000-4000-8000-000000000020', 'reel', 'draft', '2026-12-10T10:00:00Z', 'Asia/Jakarta'),
+  ('e9300000-0000-4000-8000-000000000060', 'e9300000-0000-4000-8000-000000000030', 'e9300000-0000-4000-8000-000000000020', 'reel', 'draft', (now() + interval '2 days'), 'Asia/Jakarta'),
   ('e9300000-0000-4000-8000-000000000061', 'e9300000-0000-4000-8000-000000000030', 'e9300000-0000-4000-8000-000000000020', 'reel', 'draft', null, 'Asia/Jakarta'),
   ('e9300000-0000-4000-8000-000000000062', 'e9300000-0000-4000-8000-000000000030', 'e9300000-0000-4000-8000-000000000020', 'reel', 'draft', null, 'Asia/Jakarta'),
-  ('e9300000-0000-4000-8000-000000000063', 'e9300000-0000-4000-8000-000000000030', 'e9300000-0000-4000-8000-000000000020', 'reel', 'draft', '2026-12-01T10:00:00Z', 'Asia/Jakarta'),
-  ('e9300000-0000-4000-8000-000000000064', 'e9300000-0000-4000-8000-000000000030', 'e9300000-0000-4000-8000-000000000020', 'reel', 'draft', '2026-12-12T11:00:00Z', 'Asia/Jakarta'),
-  ('e9300000-0000-4000-8000-000000000065', 'e9300000-0000-4000-8000-000000000030', 'e9300000-0000-4000-8000-000000000020', 'reel', 'draft', '2026-12-01T12:00:00Z', 'Asia/Jakarta'),
-  ('e9300000-0000-4000-8000-000000000066', 'e9300000-0000-4000-8000-000000000030', 'e9300000-0000-4000-8000-000000000020', 'reel', 'draft', '2026-12-01T13:00:00Z', 'Asia/Jakarta'),
-  ('e9300000-0000-4000-8000-000000000067', 'e9300000-0000-4000-8000-000000000030', 'e9300000-0000-4000-8000-000000000020', 'reel', 'draft', '2026-12-01T14:00:00Z', 'Asia/Jakarta'),
-  ('e9300000-0000-4000-8000-000000000068', 'e9300000-0000-4000-8000-000000000031', 'e9300000-0000-4000-8000-000000000021', 'reel', 'draft', '2026-12-11T10:00:00Z', 'Asia/Jakarta'),
-  ('e9300000-0000-4000-8000-000000000069', 'e9300000-0000-4000-8000-000000000030', 'e9300000-0000-4000-8000-000000000020', 'reel', 'draft', '2026-12-13T10:00:00Z', 'Asia/Jakarta'),
-  ('e9300000-0000-4000-8000-00000000006a', 'e9300000-0000-4000-8000-000000000030', 'e9300000-0000-4000-8000-000000000020', 'reel', 'draft', '2026-12-14T10:00:00Z', 'Asia/Jakarta'),
+  ('e9300000-0000-4000-8000-000000000063', 'e9300000-0000-4000-8000-000000000030', 'e9300000-0000-4000-8000-000000000020', 'reel', 'draft', (now() - interval '9 days'), 'Asia/Jakarta'),
+  ('e9300000-0000-4000-8000-000000000064', 'e9300000-0000-4000-8000-000000000030', 'e9300000-0000-4000-8000-000000000020', 'reel', 'draft', (now() + interval '4 days 1 hour'), 'Asia/Jakarta'),
+  ('e9300000-0000-4000-8000-000000000065', 'e9300000-0000-4000-8000-000000000030', 'e9300000-0000-4000-8000-000000000020', 'reel', 'draft', (now() - interval '9 days' + interval '2 hours'), 'Asia/Jakarta'),
+  ('e9300000-0000-4000-8000-000000000066', 'e9300000-0000-4000-8000-000000000030', 'e9300000-0000-4000-8000-000000000020', 'reel', 'draft', (now() - interval '9 days' + interval '3 hours'), 'Asia/Jakarta'),
+  ('e9300000-0000-4000-8000-000000000067', 'e9300000-0000-4000-8000-000000000030', 'e9300000-0000-4000-8000-000000000020', 'reel', 'draft', (now() - interval '9 days' + interval '4 hours'), 'Asia/Jakarta'),
+  ('e9300000-0000-4000-8000-000000000068', 'e9300000-0000-4000-8000-000000000031', 'e9300000-0000-4000-8000-000000000021', 'reel', 'draft', (now() + interval '3 days'), 'Asia/Jakarta'),
+  ('e9300000-0000-4000-8000-000000000069', 'e9300000-0000-4000-8000-000000000030', 'e9300000-0000-4000-8000-000000000020', 'reel', 'draft', (now() + interval '5 days'), 'Asia/Jakarta'),
+  ('e9300000-0000-4000-8000-00000000006a', 'e9300000-0000-4000-8000-000000000030', 'e9300000-0000-4000-8000-000000000020', 'reel', 'draft', (now() + interval '6 days'), 'Asia/Jakarta'),
 ('e9300000-0000-4000-8000-00000000006b', 'e9300000-0000-4000-8000-000000000031', 'e9300000-0000-4000-8000-000000000021', 'reel', 'draft', null, 'Asia/Jakarta');
 insert into public.placement_versions (id, placement_id, version_number, payload_snapshot)
 values
@@ -252,21 +258,21 @@ begin
 end $$;
 
 -- ===== S-3: bentrok kanal =====
-select try_preflight('s3-collision', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000061', '2026-12-10T10:00:00Z', 'Asia/Jakarta');
+select try_preflight('s3-collision', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000061', (now() + interval '2 days'), 'Asia/Jakarta');
 select ok((select (not ok) and code = 'CHANNEL_COLLISION' from rpc_log where case_name = 's3-collision'),
   'S-3: preflight menolak placement kedua di channel yang sama pada waktu yang sama (CHANNEL_COLLISION)');
-select try_preflight('s3-ok', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000061', '2026-12-10T11:00:00Z', 'Asia/Jakarta');
+select try_preflight('s3-ok', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000061', (now() + interval '2 days 1 hour'), 'Asia/Jakarta');
 select ok((select ok from rpc_log where case_name = 's3-ok'),
   'S-3: preflight lolos untuk waktu berbeda di channel yang sama (kontrol)');
 
 -- ===== S-4: satu placement satu job aktif =====
-select try_create_job('s4-first', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000060', '2026-12-10T10:00:00Z', 'Asia/Jakarta');
+select try_create_job('s4-first', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000060', (now() + interval '2 days'), 'Asia/Jakarta');
 select ok((select ok from rpc_log where case_name = 's4-first'),
   'S-4: job pertama untuk placement berhasil dibuat (kontrol)');
-select try_create_job('s4-second', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000060', '2026-12-11T10:00:00Z', 'Asia/Jakarta');
+select try_create_job('s4-second', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000060', (now() + interval '3 days'), 'Asia/Jakarta');
 select ok((select (not ok) and code = 'ACTIVE_JOB_EXISTS' from rpc_log where case_name = 's4-second'),
   'S-4: job kedua untuk placement yang sama di waktu berbeda ditolak (ACTIVE_JOB_EXISTS)');
-select try_create_job('s4-dup', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000060', '2026-12-10T10:00:00Z', 'Asia/Jakarta');
+select try_create_job('s4-dup', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000060', (now() + interval '2 days'), 'Asia/Jakarta');
 select ok((select (not ok) and code = 'DUPLICATE_JOB' from rpc_log where case_name = 's4-dup'),
   'S-4: job kedua untuk placement yang sama di waktu yang sama ditolak (DUPLICATE_JOB)');
 -- ===== S-4 lanjutan: batal lalu buat lagi; P1-20: cancel pertahankan jadwal =====
@@ -274,23 +280,23 @@ select try_cancel_job('s4-cancel', 'e9300000-0000-4000-8000-0000000000a1', (sele
 select ok((select ok from rpc_log where case_name = 's4-cancel'),
   'S-4: batal job pertama berhasil (kontrol)');
 select ok(
-  (select scheduled_at = '2026-12-10T10:00:00Z'::timestamptz and distribution_status <> 'cancelled' from public.content_placements where id = 'e9300000-0000-4000-8000-000000000060'),
+  (select scheduled_at = (now() + interval '2 days')::timestamptz and distribution_status <> 'cancelled' from public.content_placements where id = 'e9300000-0000-4000-8000-000000000060'),
   'P1-20: batalkan job satu-satunya MEMPERTAHANKAN scheduled_at placement dan tidak menandai cancelled');
 -- P0-4: buat job di jadwal berbeda dari jadwal placement yang disetujui
 -- DITOLAK (SCHEDULE_NOT_APPROVED) — bukan dibuat lalu membalik approval.
--- (Sejak 0057/P1-20 scheduled_at placement tetap 10 Des sesudah cancel;
--- jadwal job 11 Des berbeda dari jadwal yang disetujui itu, jadi
--- penolakan ini yang benar. Job baru di 10 Des akan lolos — dibuktikan
--- pgTAP 33.)
-select try_create_job('s4-after-cancel', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000060', '2026-12-11T10:00:00Z', 'Asia/Jakarta');
+-- (Sejak 0057/P1-20 scheduled_at placement tetap jadwal awal sesudah
+-- cancel; jadwal job sehari sesudahnya berbeda dari jadwal yang
+-- disetujui itu, jadi penolakan ini yang benar. Job baru di jadwal awal
+-- akan lolos — dibuktikan pgTAP 33.)
+select try_create_job('s4-after-cancel', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000060', (now() + interval '3 days'), 'Asia/Jakarta');
 select ok((select (not ok) and code = 'SCHEDULE_NOT_APPROVED' from rpc_log where case_name = 's4-after-cancel'),
   'P0-4: buat job di jadwal berbeda dari jadwal yang disetujui ditolak (SCHEDULE_NOT_APPROVED)');
 select ok(
   (select status = 'approved' from public.approval_requests where target_id = 'e9300000-0000-4000-8000-000000000030' and request_type = 'internal' order by created_at desc limit 1),
   'P0-4: approval tetap approved sesudah penolakan (tidak dibalik)');
 select ok(
-  (select count(*) = 0 from public.publishing_jobs where placement_id = 'e9300000-0000-4000-8000-000000000060' and scheduled_at = '2026-12-11T10:00:00Z'::timestamptz),
-  'P0-4: TIDAK ada job yang tercipta di jadwal 11 Des');
+  (select count(*) = 0 from public.publishing_jobs where placement_id = 'e9300000-0000-4000-8000-000000000060' and scheduled_at = (now() + interval '3 days')::timestamptz),
+  'P0-4: TIDAK ada job yang tercipta di jadwal berbeda itu');
 -- P0-4 (iii): ubah jadwal placement + ajukan ulang -> job di jadwal baru berhasil.
 -- CATATAN GUC: cancel_publishing_job menandai GUC lokal-transaksi
 -- 'app.skip_placement_critical_check' = 'on' agar trigger critical-change
@@ -301,7 +307,7 @@ select ok(
 -- (tiap RPC adalah transaksinya sendiri).
 reset role;
 select set_config('app.skip_placement_critical_check', 'off', true);
-update public.content_placements set scheduled_at = '2026-12-11T10:00:00Z' where id = 'e9300000-0000-4000-8000-000000000060';
+update public.content_placements set scheduled_at = (now() + interval '3 days') where id = 'e9300000-0000-4000-8000-000000000060';
 select ok(
   (select status = 'reapproval_required' from public.approval_requests where target_id = 'e9300000-0000-4000-8000-000000000030' and request_type = 'internal' order by created_at desc limit 1),
   'P0-4(iii): ubah jadwal placement menandai approval jadi reapproval_required');
@@ -317,7 +323,7 @@ select ok((select ok from rpc_log where case_name = 'p04-recreate'),
 select try_decide('p04-redecide', 'e9300000-0000-4000-8000-0000000000a4', (select job_id from rpc_log where case_name = 'p04-recreate'), 'approved');
 select ok((select ok from rpc_log where case_name = 'p04-redecide'),
   'P0-4(iii): approver menyetujui pengajuan ulang');
-select try_create_job('p04-job-new', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000060', '2026-12-11T10:00:00Z', 'Asia/Jakarta');
+select try_create_job('p04-job-new', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000060', (now() + interval '3 days'), 'Asia/Jakarta');
 select ok((select ok from rpc_log where case_name = 'p04-job-new'),
   'P0-4(iii): job di jadwal baru berhasil dibuat sesudah re-approve');
 -- created_at kedua request IDENTIK (satu transaksi -> now() sama), jadi
@@ -330,17 +336,17 @@ select ok(
   (not exists(select 1 from public.approval_requests where target_id = 'e9300000-0000-4000-8000-000000000030' and request_type = 'internal' and status = 'reapproval_required')),
   'P0-4(iii): TIDAK ada approval yang dibalik jadi reapproval_required sesudah job jadwal baru');
 select ok(
-  (select count(*) = 1 from public.publishing_jobs where placement_id = 'e9300000-0000-4000-8000-000000000060' and scheduled_at = '2026-12-11T10:00:00Z'::timestamptz),
-  'P0-4(iii): tepat 1 job di jadwal 11 Des');
+  (select count(*) = 1 from public.publishing_jobs where placement_id = 'e9300000-0000-4000-8000-000000000060' and scheduled_at = (now() + interval '3 days')::timestamptz),
+  'P0-4(iii): tepat 1 job di jadwal baru');
 
 -- ===== S-2 (legacy): batalkan satu dari dua job langsung, jadwal pulih ke job aktif terawal =====
 insert into public.publishing_jobs (id, workspace_id, placement_id, placement_version_id, scheduled_at, timezone, status, idempotency_key)
 values
-  ('e9300000-0000-4000-8000-000000000079', 'e9300000-0000-4000-8000-000000000002', 'e9300000-0000-4000-8000-00000000006a', 'e9300000-0000-4000-8000-00000000008a', '2026-12-14T10:00:00Z', 'Asia/Jakarta', 'ready', 'pub:e9300000-0000-4000-8000-00000000006a:2026-12-14T10:00:00Z'),
-  ('e9300000-0000-4000-8000-00000000007a', 'e9300000-0000-4000-8000-000000000002', 'e9300000-0000-4000-8000-00000000006a', 'e9300000-0000-4000-8000-00000000008a', '2026-12-15T10:00:00Z', 'Asia/Jakarta', 'ready', 'pub:e9300000-0000-4000-8000-00000000006a:2026-12-15T10:00:00Z');
+  ('e9300000-0000-4000-8000-000000000079', 'e9300000-0000-4000-8000-000000000002', 'e9300000-0000-4000-8000-00000000006a', 'e9300000-0000-4000-8000-00000000008a', (now() + interval '6 days'), 'Asia/Jakarta', 'ready', 'pub:e9300000-0000-4000-8000-00000000006a:2026-12-14T10:00:00Z'),
+  ('e9300000-0000-4000-8000-00000000007a', 'e9300000-0000-4000-8000-000000000002', 'e9300000-0000-4000-8000-00000000006a', 'e9300000-0000-4000-8000-00000000008a', (now() + interval '7 days'), 'Asia/Jakarta', 'ready', 'pub:e9300000-0000-4000-8000-00000000006a:2026-12-15T10:00:00Z');
 select try_cancel_job('s2-legacy-cancel', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000079', 'uji S-2 legacy');
 select ok(
-  (select scheduled_at = '2026-12-15T10:00:00Z'::timestamptz from public.content_placements where id = 'e9300000-0000-4000-8000-00000000006a'),
+  (select scheduled_at = (now() + interval '7 days')::timestamptz from public.content_placements where id = 'e9300000-0000-4000-8000-00000000006a'),
   'S-2: batalkan satu dari dua job langsung memulihkan scheduled_at ke job aktif terawal');
 
 -- ===== S-7: duplikat immediate =====
@@ -356,20 +362,20 @@ select ok((select (not ok) and code = 'unique_violation' from rpc_log where case
 -- ===== S-5: job konfirmasi (sisip langsung, snapshot versi placement v1; JD tanpa snapshot) =====
 insert into public.publishing_jobs (id, workspace_id, placement_id, placement_version_id, scheduled_at, timezone, status, idempotency_key)
 values
-  ('e9300000-0000-4000-8000-000000000070', 'e9300000-0000-4000-8000-000000000002', 'e9300000-0000-4000-8000-000000000063', 'e9300000-0000-4000-8000-000000000083', '2026-12-01T10:00:00Z', 'Asia/Jakarta', 'ready', 'pub:e9300000-0000-4000-8000-000000000063:2026-12-01T10:00:00Z'),
-  ('e9300000-0000-4000-8000-000000000071', 'e9300000-0000-4000-8000-000000000002', 'e9300000-0000-4000-8000-000000000064', 'e9300000-0000-4000-8000-000000000084', '2026-12-12T11:00:00Z', 'Asia/Jakarta', 'ready', 'pub:e9300000-0000-4000-8000-000000000064:2026-12-12T11:00:00Z'),
-  ('e9300000-0000-4000-8000-000000000072', 'e9300000-0000-4000-8000-000000000002', 'e9300000-0000-4000-8000-000000000065', 'e9300000-0000-4000-8000-000000000085', '2026-12-01T12:00:00Z', 'Asia/Jakarta', 'ready', 'pub:e9300000-0000-4000-8000-000000000065:2026-12-01T12:00:00Z'),
-  ('e9300000-0000-4000-8000-000000000073', 'e9300000-0000-4000-8000-000000000002', 'e9300000-0000-4000-8000-000000000066', null, '2026-12-01T13:00:00Z', 'Asia/Jakarta', 'ready', 'pub:e9300000-0000-4000-8000-000000000066:2026-12-01T13:00:00Z'),
-  ('e9300000-0000-4000-8000-000000000074', 'e9300000-0000-4000-8000-000000000002', 'e9300000-0000-4000-8000-000000000067', 'e9300000-0000-4000-8000-000000000087', '2026-12-01T14:00:00Z', 'Asia/Jakarta', 'ready', 'pub:e9300000-0000-4000-8000-000000000067:2026-12-01T14:00:00Z');
+  ('e9300000-0000-4000-8000-000000000070', 'e9300000-0000-4000-8000-000000000002', 'e9300000-0000-4000-8000-000000000063', 'e9300000-0000-4000-8000-000000000083', (now() - interval '9 days'), 'Asia/Jakarta', 'ready', 'pub:e9300000-0000-4000-8000-000000000063:2026-12-01T10:00:00Z'),
+  ('e9300000-0000-4000-8000-000000000071', 'e9300000-0000-4000-8000-000000000002', 'e9300000-0000-4000-8000-000000000064', 'e9300000-0000-4000-8000-000000000084', (now() + interval '4 days 1 hour'), 'Asia/Jakarta', 'ready', 'pub:e9300000-0000-4000-8000-000000000064:2026-12-12T11:00:00Z'),
+  ('e9300000-0000-4000-8000-000000000072', 'e9300000-0000-4000-8000-000000000002', 'e9300000-0000-4000-8000-000000000065', 'e9300000-0000-4000-8000-000000000085', (now() - interval '9 days' + interval '2 hours'), 'Asia/Jakarta', 'ready', 'pub:e9300000-0000-4000-8000-000000000065:2026-12-01T12:00:00Z'),
+  ('e9300000-0000-4000-8000-000000000073', 'e9300000-0000-4000-8000-000000000002', 'e9300000-0000-4000-8000-000000000066', null, (now() - interval '9 days' + interval '3 hours'), 'Asia/Jakarta', 'ready', 'pub:e9300000-0000-4000-8000-000000000066:2026-12-01T13:00:00Z'),
+  ('e9300000-0000-4000-8000-000000000074', 'e9300000-0000-4000-8000-000000000002', 'e9300000-0000-4000-8000-000000000067', 'e9300000-0000-4000-8000-000000000087', (now() - interval '9 days' + interval '4 hours'), 'Asia/Jakarta', 'ready', 'pub:e9300000-0000-4000-8000-000000000067:2026-12-01T14:00:00Z');
 
 -- ===== S-5: guard konfirmasi (sebelum ada versi baru) =====
-select try_confirm('s5-url', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000070', 'https://www.youtube.com/watch?v=contoh', '2026-12-01T10:30:00Z');
+select try_confirm('s5-url', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000070', 'https://www.youtube.com/watch?v=contoh', (now() - interval '9 days' + interval '30 minutes'));
 select ok((select (not ok) and code = 'URL_PLATFORM_MISMATCH' from rpc_log where case_name = 's5-url'),
   'S-5: konfirmasi dengan URL YouTube untuk placement Instagram ditolak (URL_PLATFORM_MISMATCH)');
-select try_confirm('s5-early', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000071', 'https://www.instagram.com/p/contoh/', '2026-12-01T10:00:00Z');
+select try_confirm('s5-early', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000071', 'https://www.instagram.com/p/contoh/', (now() - interval '9 days'));
 select ok((select (not ok) and code = 'PUBLISHED_BEFORE_SCHEDULED' from rpc_log where case_name = 's5-early'),
   'S-5: konfirmasi dengan published_at lebih awal dari jadwal ditolak (PUBLISHED_BEFORE_SCHEDULED)');
-select try_confirm('s5-ok', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000074', 'https://www.instagram.com/p/contoh/', '2026-12-01T14:30:00Z');
+select try_confirm('s5-ok', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000074', 'https://www.instagram.com/p/contoh/', (now() - interval '9 days' + interval '4 hours 30 minutes'));
 select ok((select ok from rpc_log where case_name = 's5-ok'),
   'S-5: konfirmasi valid (URL Instagram + published_at sesudah jadwal) berhasil (kontrol)');
 -- ===== S-6: brand scope di claim/process =====
@@ -392,7 +398,7 @@ select ok((select status = 'ready' and lease_owner is null from public.publishin
   'S-6: process sebagai strategist scope [Brand A] melewati job Brand B (tetap ready)');
 -- ===== S-10: backoff retry pertama = 1 menit =====
 insert into public.publishing_jobs (id, workspace_id, placement_id, placement_version_id, scheduled_at, timezone, status, idempotency_key, attempt_count)
-values ('e9300000-0000-4000-8000-000000000075', 'e9300000-0000-4000-8000-000000000002', 'e9300000-0000-4000-8000-000000000069', 'e9300000-0000-4000-8000-000000000089', '2026-12-13T10:00:00Z', 'Asia/Jakarta', 'failed', 'pub:e9300000-0000-4000-8000-000000000069:2026-12-13T10:00:00Z', 1);
+values ('e9300000-0000-4000-8000-000000000075', 'e9300000-0000-4000-8000-000000000002', 'e9300000-0000-4000-8000-000000000069', 'e9300000-0000-4000-8000-000000000089', (now() + interval '5 days'), 'Asia/Jakarta', 'failed', 'pub:e9300000-0000-4000-8000-000000000069:2026-12-13T10:00:00Z', 1);
 insert into public.publishing_attempts (publishing_job_id, attempt_number, result_status, error_code, error_message_safe, started_at, completed_at)
 values ('e9300000-0000-4000-8000-000000000075', 1, 'failed', 'TRANSIENT_ERROR', 'galat sementara (uji S-10)', now(), now());
 select try_retry('s10-retry', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000075');
@@ -404,13 +410,13 @@ select ok((select ok from rpc_log where case_name = 's10-retry')
 -- Tambah versi placement v2 untuk P4c (picu PLACEMENT_CHANGED pada JC).
 insert into public.placement_versions (id, placement_id, version_number, payload_snapshot)
 values ('e9300000-0000-4000-8000-00000000008b', 'e9300000-0000-4000-8000-000000000065', 2, '{}'::jsonb);
-select try_confirm('s5-changed', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000072', 'https://www.instagram.com/p/contoh/', '2026-12-01T12:30:00Z');
+select try_confirm('s5-changed', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000072', 'https://www.instagram.com/p/contoh/', (now() - interval '9 days' + interval '2 hours 30 minutes'));
 select ok((select (not ok) and code = 'PLACEMENT_CHANGED' from rpc_log where case_name = 's5-changed'),
   'S-5: konfirmasi job yang placement-nya sudah diedit (versi placement baru) ditolak (PLACEMENT_CHANGED)');
 -- Tambah versi konten v2 (belum disetujui) untuk ITEM1 (picu preflight basi pada JD).
 insert into public.content_versions (id, content_item_id, version_number, created_by)
 values ('e9300000-0000-4000-8000-000000000041', 'e9300000-0000-4000-8000-000000000030', 2, 'e9300000-0000-4000-8000-0000000000a1');
-select try_confirm('s5-stale', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000073', 'https://www.instagram.com/p/contoh/', '2026-12-01T13:30:00Z');
+select try_confirm('s5-stale', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000073', 'https://www.instagram.com/p/contoh/', (now() - interval '9 days' + interval '3 hours 30 minutes'));
 select ok((select (not ok) and code in ('APPROVAL_STALE', 'APPROVAL_REQUIRED') from rpc_log where case_name = 's5-stale'),
   'S-5: konfirmasi job tanpa snapshot saat approval sudah basi diteruskan dari preflight (APPROVAL_STALE/APPROVAL_REQUIRED)');
 -- ===== F-08: assign_workflow_step RPC (audit trail + guard) =====

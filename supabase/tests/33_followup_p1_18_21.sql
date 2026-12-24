@@ -3,16 +3,17 @@
 --   P1-20: batalkan job satu-satunya mempertahankan scheduled_at +
 --     distribution placement; job baru di jadwal sama lolos tanpa
 --     approval ulang.
---   P1-19: ajukan ulang saat request 'reapproval_required' membuka ulang
---     request yang sama (bukan ditolak, bukan request baru); request
---     reapproval basi versi lain tergantikan (cancelled).
+--   P1-19: ajukan ulang saat request 'reapproval_required' (versi sama
+--     maupun versi lain) membatalkan request lama sebagai tergantikan
+--     lalu membuat request BARU yang bersih (0058; buka-ulang request
+--     yang sama di 0057 gagal di decide karena keputusan lama).
 --   P1-21: batalkan request 'reapproval_required' dari konten 'approved'
 --     mengembalikan produksi ke 'editing' (tidak ada jalan buntu).
 -- Jalankan: psql "$DATABASE_URL" -f supabase/tests/33_followup_p1_18_21.sql
 -- UA=owner, UC=approver. Fixture sebagai postgres, rollback di akhir.
 -- Semua asersi terlihat (select ok/is) — tanpa perform ok di DO block.
 begin;
-select plan(21);
+select plan(22);
 
 create or replace function _set_user(p_user uuid, p_email text default 'test@example.com')
 returns void language sql as $$
@@ -57,7 +58,7 @@ begin
   v_res := public.create_approval_request(p_item, p_version, null, 'internal');
   insert into rpc_log values (p_case, coalesce((v_res ->> 'ok')::boolean, false),
     coalesce(v_res ->> 'code',
-      case when coalesce((v_res ->> 'reopened')::boolean, false) then 'REOPENED' end),
+      case when coalesce((v_res ->> 'superseded_reapproval')::boolean, false) then 'SUPERSEDED' end),
     (v_res ->> 'request_id')::uuid);
 exception when others then insert into rpc_log values (p_case, false, sqlerrm, null);
 end;
@@ -172,7 +173,7 @@ select try_cancel_job('p120-cancel2', 'e9400000-0000-4000-8000-0000000000a1', (s
 select ok((select ok from rpc_log where case_name = 'p120-cancel2'),
   'P1-19 persiapan: batalkan job kedua berhasil');
 
--- ===== P1-19: ubah jadwal -> reapproval -> Editing -> ajukan ulang (buka ulang) =====
+-- ===== P1-19: ubah jadwal -> reapproval -> Editing -> ajukan ulang (tergantikan) =====
 -- Reset GUC skip-critical (cancel menandainya dalam transaksi yang sama).
 reset role;
 select set_config('app.skip_placement_critical_check', 'off', true);
@@ -184,21 +185,24 @@ select _set_user('e9400000-0000-4000-8000-0000000000a1');
 select ok((public.transition_content_item_status('e9400000-0000-4000-8000-000000000030', 'editing', null) ->> 'ok') = 'true',
   'P1-19: konten approved + reapproval_required bisa pindah ke Editing (jalur spanduk)');
 select try_create_req('p119-resubmit', 'e9400000-0000-4000-8000-0000000000a1', 'e9400000-0000-4000-8000-000000000030', 'e9400000-0000-4000-8000-000000000040');
-select ok((select ok and code = 'REOPENED' from rpc_log where case_name = 'p119-resubmit'),
-  'P1-19: ajukan ulang BERHASIL dan membuka ulang request lama (bukan ditolak)');
-select is(
+select ok((select ok and code = 'SUPERSEDED' from rpc_log where case_name = 'p119-resubmit'),
+  'P1-19: ajukan ulang BERHASIL tanpa membatalkan request lama dulu (bukan ditolak)');
+select isnt(
   (select job_id from rpc_log where case_name = 'p119-resubmit'),
   (select job_id from rpc_log where case_name = 'setup-req-item1'),
-  'P1-19: request yang dibuka ulang adalah request yang SAMA');
+  'P1-19: request hasil ajukan ulang adalah request BARU (id berbeda dari request lama)');
 select ok(
-  exists(select 1 from public.approval_requests where id = (select job_id from rpc_log where case_name = 'setup-req-item1') and status = 'in_review' and current_step_order = 1),
-  'P1-19: request kembali in_review di step 1');
+  exists(select 1 from public.approval_requests where id = (select job_id from rpc_log where case_name = 'setup-req-item1') and status = 'cancelled'),
+  'P1-19: request lama dibatalkan sebagai tergantikan (riwayat keputusan tetap append-only di sana)');
+select ok(
+  exists(select 1 from public.approval_requests where id = (select job_id from rpc_log where case_name = 'p119-resubmit') and status = 'in_review' and current_step_order = 1),
+  'P1-19: request baru berstatus in_review di step 1');
 select ok(
   (select production_status = 'internal_review' from public.content_items where id = 'e9400000-0000-4000-8000-000000000030'),
   'P1-19: produksi kembali internal_review sesudah ajukan ulang');
-select try_decide('p119-redecide', 'e9400000-0000-4000-8000-0000000000a4', (select job_id from rpc_log where case_name = 'setup-req-item1'), 'approved');
+select try_decide('p119-redecide', 'e9400000-0000-4000-8000-0000000000a4', (select job_id from rpc_log where case_name = 'p119-resubmit'), 'approved');
 select ok((select ok from rpc_log where case_name = 'p119-redecide'),
-  'P1-19: approver menyetujui request yang dibuka ulang');
+  'P1-19: approver menyetujui request baru hasil ajukan ulang');
 select ok(
   (select production_status = 'approved' from public.content_items where id = 'e9400000-0000-4000-8000-000000000030'),
   'P1-19: pemulihan tuntas — produksi approved lagi');

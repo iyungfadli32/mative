@@ -202,15 +202,14 @@ export async function ApprovalTab({
           <p>
             Approval sebelumnya tidak lagi berlaku karena ada perubahan pada field kritis sesudah
             konten disetujui. Untuk memulihkan: pindahkan status ke Editing, perbaiki konten, lalu
-            ajukan ulang approval — request lama dibuka ulang otomatis, jadi tidak perlu
-            membatalkannya dulu.
+            ajukan ulang approval — tidak perlu membatalkan request lama dulu.
           </p>
           {productionStatus === "approved" ? (
             <ReapprovalRecoveryForm contentItemId={contentItemId} workspaceId={workspaceId} />
           ) : (
             <p>
               Konten sudah berada di status {productionStatus} - lanjutkan perbaikan lalu ajukan
-              ulang approval di bawah; request lama dibuka ulang otomatis.
+              ulang approval di bawah; tidak perlu membatalkan request lama dulu.
             </p>
           )}
         </div>
