@@ -86,15 +86,17 @@ export async function ApprovalTab({
     (r) => r.request_type === "internal" && r.status === "approved",
   );
 
-  // Keputusan + penugasan untuk request aktif.
+  // Keputusan + penugasan. Keputusan dimuat untuk request yang formnya
+  // ditampilkan (aktif atau terbaru) supaya konfirmasi inline persisten
+  // tetap tampil sesudah reload (P1-18), bukan hanya untuk request aktif.
   let decisions: Awaited<ReturnType<typeof listApprovalDecisions>>["data"] = [];
   let canDecide = false;
-  if (activeRequest) {
-    const [decRes, stepsRes] = await Promise.all([
-      listApprovalDecisions(supabase, activeRequest.id),
-      listWorkflowSteps(supabase, activeRequest.workflow_id),
-    ]);
+  if (decisionRequest) {
+    const decRes = await listApprovalDecisions(supabase, decisionRequest.id);
     decisions = decRes.data;
+  }
+  if (activeRequest) {
+    const stepsRes = await listWorkflowSteps(supabase, activeRequest.workflow_id);
     const atOrder = stepsRes.data.filter((s) => s.step_order === activeRequest.current_step_order);
     canDecide =
       activeRequest.status === "in_review" &&
@@ -103,6 +105,16 @@ export async function ApprovalTab({
           s.assignee_user_id === userId || (s.assignee_role !== null && s.assignee_role === role),
       );
   }
+  const lastDecisionRow = decisions[decisions.length - 1];
+  const lastDecision = lastDecisionRow
+    ? {
+        decision: lastDecisionRow.decision,
+        approverName:
+          names.get(lastDecisionRow.approver_user_id) ?? lastDecisionRow.approver_user_id,
+        createdAt: lastDecisionRow.created_at,
+        comment: lastDecisionRow.comment,
+      }
+    : null;
   const isStale =
     activeRequest !== undefined && activeRequest.content_version_id !== latestVersionId;
 
@@ -190,14 +202,15 @@ export async function ApprovalTab({
           <p>
             Approval sebelumnya tidak lagi berlaku karena ada perubahan pada field kritis sesudah
             konten disetujui. Untuk memulihkan: pindahkan status ke Editing, perbaiki konten, lalu
-            ajukan ulang approval.
+            ajukan ulang approval — request lama dibuka ulang otomatis, jadi tidak perlu
+            membatalkannya dulu.
           </p>
           {productionStatus === "approved" ? (
             <ReapprovalRecoveryForm contentItemId={contentItemId} workspaceId={workspaceId} />
           ) : (
             <p>
               Konten sudah berada di status {productionStatus} - lanjutkan perbaikan lalu ajukan
-              ulang approval.
+              ulang approval di bawah; request lama dibuka ulang otomatis.
             </p>
           )}
         </div>
@@ -244,6 +257,7 @@ export async function ApprovalTab({
           key={decisionRequest.id}
           requestId={decisionRequest.id}
           workspaceId={workspaceId}
+          lastDecision={lastDecision}
         />
       ) : decisionRequest && decisionRequest.status === "in_review" ? (
         <p className="text-sm text-[var(--mt-text-muted)]">
@@ -255,6 +269,7 @@ export async function ApprovalTab({
           requestId={decisionRequest.id}
           workspaceId={workspaceId}
           disabled
+          lastDecision={lastDecision}
         />
       ) : null}
 

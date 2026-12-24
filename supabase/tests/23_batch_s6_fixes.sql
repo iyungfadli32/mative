@@ -1,5 +1,6 @@
 -- 23_batch_s6_fixes.sql
--- PgTAP batch S-6: S-2 (cancel bersihkan jadwal), S-3 (bentrok kanal),
+-- PgTAP batch S-6: S-2 (cancel job; sejak 0057/P1-20 jadwal placement
+-- DIPERTAHANKAN, bukan dibersihkan), S-3 (bentrok kanal),
 -- S-4 (satu placement satu job aktif), S-5 (guard konfirmasi), S-6 (brand
 -- scope di claim/process), S-7 (duplikat immediate), S-10 (backoff retry
 -- 1 menit), F-08 (assign_workflow_step RPC), F-10(a) (notifikasi submitter
@@ -268,17 +269,19 @@ select ok((select (not ok) and code = 'ACTIVE_JOB_EXISTS' from rpc_log where cas
 select try_create_job('s4-dup', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000060', '2026-12-10T10:00:00Z', 'Asia/Jakarta');
 select ok((select (not ok) and code = 'DUPLICATE_JOB' from rpc_log where case_name = 's4-dup'),
   'S-4: job kedua untuk placement yang sama di waktu yang sama ditolak (DUPLICATE_JOB)');
--- ===== S-4 lanjutan: batal lalu buat lagi; S-2: cancel bersihkan jadwal =====
+-- ===== S-4 lanjutan: batal lalu buat lagi; P1-20: cancel pertahankan jadwal =====
 select try_cancel_job('s4-cancel', 'e9300000-0000-4000-8000-0000000000a1', (select job_id from rpc_log where case_name = 's4-first'), 'uji S-4');
 select ok((select ok from rpc_log where case_name = 's4-cancel'),
   'S-4: batal job pertama berhasil (kontrol)');
 select ok(
-  (select scheduled_at is null and distribution_status = 'cancelled' from public.content_placements where id = 'e9300000-0000-4000-8000-000000000060'),
-  'S-2: batalkan job satu-satunya membersihkan scheduled_at placement dan menandai cancelled');
+  (select scheduled_at = '2026-12-10T10:00:00Z'::timestamptz and distribution_status <> 'cancelled' from public.content_placements where id = 'e9300000-0000-4000-8000-000000000060'),
+  'P1-20: batalkan job satu-satunya MEMPERTAHANKAN scheduled_at placement dan tidak menandai cancelled');
 -- P0-4: buat job di jadwal berbeda dari jadwal placement yang disetujui
 -- DITOLAK (SCHEDULE_NOT_APPROVED) — bukan dibuat lalu membalik approval.
--- (Setelah cancel, scheduled_at placement NULL; jadwal job 11 Des berbeda
--- dari jadwal yang disetujui 10 Des, jadi penolakan ini yang benar.)
+-- (Sejak 0057/P1-20 scheduled_at placement tetap 10 Des sesudah cancel;
+-- jadwal job 11 Des berbeda dari jadwal yang disetujui itu, jadi
+-- penolakan ini yang benar. Job baru di 10 Des akan lolos — dibuktikan
+-- pgTAP 33.)
 select try_create_job('s4-after-cancel', 'e9300000-0000-4000-8000-0000000000a1', 'e9300000-0000-4000-8000-000000000060', '2026-12-11T10:00:00Z', 'Asia/Jakarta');
 select ok((select (not ok) and code = 'SCHEDULE_NOT_APPROVED' from rpc_log where case_name = 's4-after-cancel'),
   'P0-4: buat job di jadwal berbeda dari jadwal yang disetujui ditolak (SCHEDULE_NOT_APPROVED)');
@@ -291,7 +294,7 @@ select ok(
 -- P0-4 (iii): ubah jadwal placement + ajukan ulang -> job di jadwal baru berhasil.
 -- CATATAN GUC: cancel_publishing_job menandai GUC lokal-transaksi
 -- 'app.skip_placement_critical_check' = 'on' agar trigger critical-change
--- diam saat ia membersihkan jadwal. GUC itu otomatis hilang saat transaksi
+-- diam saat ia menyinkronkan jadwal. GUC itu otomatis hilang saat transaksi
 -- selesai — tapi file pgTAP ini SATU transaksi, jadi GUC 'on' masih hidup
 -- di sini dan akan membungkam trigger pada UPDATE di bawah (bukti: run
 -- 48200954093, tes 11-15 gagal). Reset eksplisit; produksi tidak kena

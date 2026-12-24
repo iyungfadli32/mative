@@ -22,7 +22,7 @@ function migrationFiles(): Array<{ name: string; sql: string }> {
 }
 
 describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
-  it("memiliki 56 migrasi berversi berurutan 0001—0056", () => {
+  it("memiliki 57 migrasi berversi berurutan 0001—0057", () => {
     const files = migrationFiles();
     expect(files.map((f) => f.name)).toEqual([
       "0001_profiles.sql",
@@ -81,6 +81,7 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       "0054_batch_r4_analytics_fixes.sql",
       "0055_batch_r5_ai_low_fixes.sql",
       "0056_batch_fix_rendah_p0_p1.sql",
+      "0057_batch_followup_p1_18_21.sql",
     ]);
   });
 
@@ -116,6 +117,7 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
       // 0042 hanya menulis ulang RPC confirm_publishing_job — tanpa tabel baru.
       // 0043 hanya menulis ulang trigger critical-change placement + RPC cancel_publishing_job — tanpa tabel baru.
       // 0056 hanya mendefinisikan ulang enam fungsi RPC yang SUDAH ada + memperluas satu CHECK (tanpa tabel/policy baru).
+      // 0057 hanya mendefinisikan ulang tiga fungsi RPC yang SUDAH ada (tanpa tabel/policy baru).
       if (
         name === "0008_planning_transactions.sql" ||
         name === "0010_production_transactions.sql" ||
@@ -143,6 +145,7 @@ describe("Migrasi — RLS + policy eksplisit (statis, tanpa DB)", () => {
         name === "0042_batch_s6_fix_confirm_version.sql" ||
         name === "0043_batch_s6_fix_cancel_reapproval.sql" ||
         name === "0056_batch_fix_rendah_p0_p1.sql" ||
+        name === "0057_batch_followup_p1_18_21.sql" ||
         name === "0045_batch_s8_fixes.sql" ||
         name === "0046_fix_is_ws_member_overload.sql"
       ) {

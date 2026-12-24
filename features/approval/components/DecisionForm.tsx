@@ -4,8 +4,16 @@ import { useActionState, useEffect } from "react";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
 import { decideApprovalAction } from "@/features/approval/actions";
-import { APPROVAL_DECISION_LABELS } from "@/features/approval/constants";
+import { APPROVAL_DECISION_LABELS, APPROVAL_STATUS_LABELS } from "@/features/approval/constants";
 import type { ApprovalDecisionKind } from "@/features/approval/types";
+
+/** Keputusan terakhir yang sudah tercatat di server (untuk konfirmasi persisten). */
+export interface RecordedDecision {
+  decision: ApprovalDecisionKind;
+  approverName: string;
+  createdAt: string;
+  comment: string | null;
+}
 
 /**
  * Form keputusan approval (P4-04): setujui / minta revisi / tolak.
@@ -20,10 +28,12 @@ export function DecisionForm({
   requestId,
   workspaceId,
   disabled,
+  lastDecision,
 }: {
   requestId: string;
   workspaceId: string;
   disabled?: boolean;
+  lastDecision?: RecordedDecision | null;
 }) {
   const [state, formAction, pending] = useActionState(decideApprovalAction, {
     ok: false,
@@ -78,6 +88,26 @@ export function DecisionForm({
           Kirim keputusan
         </Button>
       </div>
+      {/* P1-18: hasil keputusan TIDAK BOLEH hanya toast (toast terbukti
+          hanya muncul 1 dari 5 kali — balapan render/remount sesudah
+          revalidasi). Pesan inline persisten di bawah tombol: hasil aksi
+          barusan (useActionState) didahulukan; sesudah reload, keputusan
+          terakhir dari server (lastDecision) yang tampil, jadi konfirmasi
+          tetap terbaca kapan pun halaman dibuka lagi. */}
+      {state.message ? (
+        <p
+          role={state.ok ? "status" : "alert"}
+          className={state.ok ? "text-sm text-teal-800" : "text-sm text-red-600"}
+        >
+          {state.message}
+        </p>
+      ) : lastDecision ? (
+        <p role="status" className="text-sm text-teal-800">
+          Keputusan tercatat: {APPROVAL_STATUS_LABELS[lastDecision.decision]} oleh{" "}
+          {lastDecision.approverName} • {new Date(lastDecision.createdAt).toLocaleString("id-ID")}
+          {lastDecision.comment ? ` — “${lastDecision.comment}”` : ""}
+        </p>
+      ) : null}
       <p className="text-xs text-[var(--mt-text-muted)]">
         Keputusan tercatat permanen (append-only) dan tidak bisa diubah atau dihapus.
       </p>
